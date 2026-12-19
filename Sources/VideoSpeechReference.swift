@@ -23,6 +23,8 @@ final class VideoSpeechReference: @unchecked Sendable {
         let now = ProcessInfo.processInfo.systemUptime
         if dropped || now - last > 0.15 {
             count = 0
+            l = VideoSpeechBand()
+            r = VideoSpeechBand()
             proved = false
             dropped = false
         }
@@ -38,12 +40,14 @@ final class VideoSpeechReference: @unchecked Sendable {
             count = min(left.count, count + 1)
         }
     }
-    func snapshot() -> (left: [Float], right: [Float])? {
+    func snapshot(finishingTurn: Bool = false) -> (left: [Float], right: [Float])? {
         lock.lock()
         defer { lock.unlock() }
-        // A denied Core Audio tap can return silent buffers. Prove real
-        // playback before arming, then allow silence while paused. — GPT-6.3 Astra
-        guard proved, count >= VideoSpeechDetector.minimumHistory, ProcessInfo.processInfo.systemUptime - last < 0.15 else { return nil }
+        // A denied tap can return silent buffers. Require actual playback
+        // to start. After a lost callback the paused video may stay silent
+        // until we release it. Fresh silence can finish an existing turn.
+        guard proved || finishingTurn, count >= VideoSpeechDetector.minimumHistory,
+              ProcessInfo.processInfo.systemUptime - last < 0.15 else { return nil }
         let start = (index + left.count - count) % left.count
         func ordered(_ values: [Float]) -> [Float] {
             if start < index { return Array(values[start..<index]) }
@@ -64,6 +68,19 @@ final class VideoSpeechTap {
     private var tap = AudioObjectID(0), device = AudioObjectID(0)
     private var proc: AudioDeviceIOProcID?
     let reference = VideoSpeechReference()
+
+    // Use the output's reported device and stream latency as an initial
+    // search hint only. The tap and the mic have their own timing, and the
+    // selected device can change. Read once on the worker, never in the tap.
+    static func outputDelay() -> Int {
+        guard let device = try? AudioHardwareSystem.shared.defaultOutputDevice,
+              let rate = try? device.nominalSampleRate, (8000...384000).contains(rate) else { return 0 }
+        let stream = try? device.streams.first { try $0.direction == .output }
+        let frames = Double((try? device.outputLatency) ?? 0) + Double((try? stream?.latency) ?? 0)
+        let samples = frames / rate * Double(VideoSpeechDetector.rate)
+        guard samples >= 0, samples < Double(VideoSpeechDetector.history) else { return 0 }
+        return Int(samples.rounded())
+    }
 
     func start() -> Bool {
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])

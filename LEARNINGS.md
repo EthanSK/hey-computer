@@ -1,5 +1,11 @@
 # Hey Computer engineering notes
 
+## 19 December 2026 — Automatic video pauses without a recognised word
+
+The earlier word requirement below is historical. Test automatic pauses with no transcript events. Commands still use the recogniser. Measure both the first pause and the last release over simultaneous voices, changing playback delay, steady hum and taps. A close voice can match an unrelated syllable elsewhere in a long playback history. Keep the last confirmed delay separate from that weaker match.
+
+If the reference drops while a clip is paused, waiting for the clip to make sound again can prevent its own release. Require fresh paired frames to finish an existing turn. Require actual playback to arm a new one. Keep manual control and missing frames separate from observed quiet.
+
 ## 19 December 2026 — Check both ends of an interruption
 
 A five-second hold renewal can say “none” in Hey Computer while the browser reports “renewed”. Check the original owner’s release and any new acquisition on the same clip. Test the endpoint against continued pitch, repeated partial words and missing frames. Count second pauses too. A delayed recogniser update can split a single speaking turn even if every pause eventually ends.
@@ -8,7 +14,7 @@ Home’s Lights Action status read can overlap an accepted spoken request. Test 
 
 ## 19 December 2026 — Separating speech from delayed playback
 
-A nearby voiced sound alone can be delayed dialogue from the Mac. A transcript word alone can be that same dialogue. Keep the computer reference long enough for delayed outputs and pair nearby residual speech with a fresh word on the capture clock. Test the whole path, including the bundled recogniser and very short interruptions. The acoustic detector alone overstates how many short words will pause a video. Distinguish detector activity from a confirmed browser pause in diagnostics.
+A nearby voiced sound alone can be delayed dialogue from the Mac. A transcript word alone can be that same dialogue. The earlier approach paired nearby speech with a fresh word on the capture clock. Keep the computer reference long enough for delayed outputs. Test the whole path, including the bundled recogniser and very short interruptions. The acoustic detector alone overstates how many short words will pause a video. Distinguish detector activity from a confirmed browser pause in diagnostics.
 
 ## 19 December 2026 — Keep Voice failures with their command
 

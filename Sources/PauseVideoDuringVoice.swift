@@ -8,6 +8,7 @@ import Foundation
 @MainActor final class VideoSpeechTurn {
     private let bridge: NotificationReplyVideoHolding
     private var owner: UUID?
+    var hasOwner: Bool { owner != nil }
     private var renewal = 0.0
     var onResult: ((NotificationReplyCoordinator.MediaHold) -> Void)?
     init(_ bridge: NotificationReplyVideoHolding) { self.bridge = bridge }
@@ -68,11 +69,6 @@ import Foundation
         worker.setActive(current != nil, reducing: reduce)
     }
 
-    func word(at time: Double) {
-        guard call != nil else { return }
-        evidence.heardWord(at: time)
-    }
-
     func manualControl() {
         guard call != nil else { return }
         generation = UUID()
@@ -86,7 +82,7 @@ import Foundation
         guard call != nil else { return }
         if gap { generation = UUID(); evidence.interrupt(at: time); monitor.unavailable() }
         let token = generation
-        worker.process(frame, time: time, gap: gap) { [weak self] decision in
+        worker.process(frame, time: time, gap: gap, hasOwner: turn.hasOwner) { [weak self] decision in
             guard let self, self.generation == token, self.call != nil,
                   ProcessInfo.processInfo.systemUptime - time < 0.30 else { return }
             guard let decision else {
@@ -101,8 +97,7 @@ import Foundation
                                                levels: decision.levels, at: time)
             self.speaking = self.evidence.active
             self.monitor.observe(levels: decision.levels, reason: reason, at: time)
-            // This frame was observed. Speech evidence can end even while
-            // the pitch detector still hears a reply. Only release our owner.
+            // A missing reference is not a request to resume playback.
             if !self.evidence.waitingForEndpoint {
                 self.turn.observe(speaking: self.speaking, now: time)
             }
@@ -135,8 +130,10 @@ private final class VideoSpeechWorker: @unchecked Sendable {
             self.reducing = reducing
             guard active, reducing else { return }
             let input = VideoSpeechTap()
-            if input.start() { tap = input }
-            else { Diagnostics.shared.record("voice.video.reference_unavailable") }
+            if input.start() {
+                tap = input
+                detector.outputDelay = VideoSpeechTap.outputDelay()
+            } else { Diagnostics.shared.record("voice.video.reference_unavailable") }
         }
     }
     private func reset() {
@@ -145,10 +142,12 @@ private final class VideoSpeechWorker: @unchecked Sendable {
         band = VideoSpeechBand()
         last = 0
     }
-    func process(_ buffer: AVAudioPCMBuffer, time: Double, gap: Bool, result: @escaping @MainActor (Observation?) -> Void) {
+    func process(_ buffer: AVAudioPCMBuffer, time: Double, gap: Bool, hasOwner: Bool,
+                 result: @escaping @MainActor (Observation?) -> Void) {
         queue.async { [self] in
             let hz = buffer.format.sampleRate
-            let reference: (left: [Float], right: [Float])? = reducing ? tap?.reference.snapshot() : ([], [])
+            let reference: (left: [Float], right: [Float])? = reducing
+                ? tap?.reference.snapshot(finishingTurn: hasOwner && detector.speaking) : ([], [])
             guard let samples = buffer.floatChannelData?[0], (8000...384000).contains(hz),
                   ProcessInfo.processInfo.systemUptime - time < 0.25,
                   let reference else {

@@ -2081,9 +2081,7 @@ extension GateModel {
         let call = active ? videoSpeechCall : nil
         videoSpeech.follow(call, reduce: reduceMacAudioDuringVoice)
         listener.onLiveMicrophone = nil
-        listener.onLiveWord = nil
         if call != nil {
-            listener.onLiveWord = { [weak self] in self?.videoSpeech.word(at: $0) }
             listener.onLiveMicrophone = { [weak self] in self?.videoSpeech.receive($0, at: $1, gap: $2) }
         }
     }

@@ -100,7 +100,7 @@ import SwiftUI
         case .live(.manual): return "Manual playback control"
         case .live(.quiet): return "Listening"
         case .live(.playback): return "Mac audio reduced"
-        case .live(.waitingForWords): return "Checking for speech"
+        case .live(.checking): return "Checking for speech"
         case .live(.nearby):
             switch result {
             case .paused: return "Speech detected · video paused"
@@ -154,9 +154,10 @@ struct VideoSpeechChart: View {
                             .font(.callout).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
-            Text(monitor.reducing
-                ? "The blue line is what’s left after filtering. Shading marks nearby speech with a recognised word. A pause mark means the browser confirmed the pause."
-                : "The line shows the microphone without filtering. Shading marks detected speech. A pause mark means the browser confirmed the pause.")
+            Text((monitor.reducing
+                ? "The blue line is what’s left after filtering."
+                : "The line shows the microphone without filtering.")
+                + " Shading marks detected speech. A pause mark means the browser confirmed the pause.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             VideoReductionSetting(model: model)

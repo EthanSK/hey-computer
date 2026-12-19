@@ -18,7 +18,7 @@ final class PlaybackProjectionTests: XCTestCase {
         XCTAssertEqual(PlaybackProjection.energy(fit.rest, 480..<640), 1.6, accuracy: 0.001)
     }
 
-    func testCloseVoiceNeedsConsecutiveEvidenceAndAWord() {
+    func testCloseVoiceNeedsConsecutiveEvidenceButNoWord() {
         let voice: [Float] = (0..<960).map { i in
             let t = Double(i) / 8000
             return Float(sin(t * 735 + 2 * sin(34*t)) * (0.05 + 0.038 * cos(58*t)))
@@ -31,8 +31,7 @@ final class PlaybackProjectionTests: XCTestCase {
         XCTAssertTrue(detector.observe(second, left: [], right: []))
         var decision = VideoSpeechDecision()
         XCTAssertEqual(decision.observe(speaking: detector.speaking, local: detector.nearbyFrame,
-                                        levels: detector.levels, at: 1), .waitingForWords)
-        decision.heardWord(at: 1)
-        XCTAssertEqual(decision.observe(speaking: true, local: false, levels: detector.levels, at: 1.04), .nearby)
+                                        levels: detector.levels, at: 1), .nearby)
+        XCTAssertTrue(decision.active)
     }
 }
