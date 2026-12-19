@@ -17,6 +17,7 @@ struct VideoSpeechDetector {
     private(set) var levels = VideoSpeechLevels()
     private(set) var nearbyFrame = false
     private var recent = 0
+    private var closeFrame = false
     private var quiet = 0
     private(set) var speaking = false
 
@@ -24,6 +25,7 @@ struct VideoSpeechDetector {
     // must still get a complete endpoint after recovery. — GPT-6.3 Astra
     mutating func discontinuity() {
         recent = 0
+        closeFrame = false
         quiet = 0
         nearbyFrame = false
         levels = VideoSpeechLevels()
@@ -40,30 +42,18 @@ struct VideoSpeechDetector {
         var clean = power
         if power > Float(mic.count) * (speaking ? 0.000006 : 0.000016) {
             var residual = mic
-            // Fit the strongest direct path and early reflections, including
-            // the opposite stereo channel. Recompute after each subtraction.
-            // — GPT-6.3 Astra
-            if !left.isEmpty {
-                let a = Reference(left), b = Reference(right)
-                var region: Range<Int>?
-                for _ in 0..<4 {
-                    let x = a.match(residual, region), y = b.match(residual, region)
-                    let (path, fit) = x.power >= y.power ? (left, x) : (right, y)
-                    guard fit.power > power * 0.035 else { break }
-                    // Only the direct path needs a full search. Early reflections
-                    // arrive nearby. Don't fit unrelated old words to the mic.
-                    if region == nil {
-                        let radius = Self.rate / 8
-                        region = max(0, fit.offset - radius)..<min(a.powers.count, fit.offset + radius + 1)
-                    }
-                    for i in residual.indices { residual[i] -= path[i + fit.offset] * fit.gain }
-                }
+            // Fit the whole short window. Extrapolating an older vowel into
+            // the newest samples can manufacture an apparent interruption.
+            if !left.isEmpty, let fit = PlaybackProjection.fit(mic, left, second: left == right ? nil : right,
+                train: mic.count, search: 0...(left.count - mic.count), back: 1000, ahead: 1000,
+                paths: 6, minimum: 0.095, floor: 0.060) {
+                residual = fit.rest
                 clean = energy(residual)
             }
             // Allow a marginal third vote after two clear voiced frames.
             // Keep the stricter echo test throughout the turn so dialogue
             // cannot as easily extend a pause. — GPT-6.3 Astra
-            let fraction: Float = !speaking && recent & 3 == 3 ? 0.32 : 0.36
+            let fraction: Float = !speaking && recent & 3 == 3 ? 0.23 : 0.29
             if clean > power * fraction, clean > Float(mic.count) * (speaking ? 0.000005 : 0.000012) {
                 local = Self.voiced(residual)
             }
@@ -72,7 +62,12 @@ struct VideoSpeechDetector {
         levels = VideoSpeechLevels(before: power / Float(mic.count), after: clean / Float(mic.count))
         recent = (recent << 1 | (local ? 1 : 0)) & 15
         quiet = local && recent.nonzeroBitCount >= 2 ? 0 : min(quiet + 1, 28)
-        if recent.nonzeroBitCount >= 3 { speaking = true }
+        // A strong additional voice close to the mic can interrupt sooner.
+        // Require two consecutive pitched frames, most energy unexplained,
+        // and the independent word gate in VideoSpeechDecision.
+        let close = local && clean > power * 0.68 && clean > Float(mic.count) * 0.000144
+        if recent.nonzeroBitCount >= 3 || (close && closeFrame) { speaking = true }
+        closeFrame = close
         if quiet == 28 { speaking = false }
         return speaking
     }
@@ -103,38 +98,6 @@ struct VideoSpeechDetector {
         return (ac[19...].max() ?? 0) > 0.33 * ac[0]
     }
 
-    private struct Reference {
-        let samples: [Float]
-        let powers: [Float]
-        init(_ samples: [Float]) {
-            self.samples = samples
-            var sum = Double(0)
-            var p = [Float]()
-            p.reserveCapacity(samples.count - window + 1)
-            for i in samples.indices {
-                sum += Double(samples[i] * samples[i])
-                if i >= window { sum -= Double(samples[i-window] * samples[i-window]) }
-                if i >= window - 1 { p.append(Float(max(sum, 0))) }
-            }
-            powers = p
-        }
-        func match(_ x: [Float], _ range: Range<Int>?) -> (power: Float, gain: Float, offset: Int) {
-            let offsets = range ?? powers.indices
-            var dots = [Float](repeating: 0, count: offsets.count)
-            samples.withUnsafeBufferPointer { values in
-                vDSP_conv(values.baseAddress! + offsets.lowerBound, 1, x, 1,
-                          &dots, 1, vDSP_Length(offsets.count), vDSP_Length(x.count))
-            }
-            var best: (Float, Float, Int) = (0, 0, 0)
-            for i in offsets where powers[i] > 0.000001 {
-                let dot = dots[i - offsets.lowerBound]
-                let gain = dot / powers[i]
-                let p = gain * dot
-                if p > best.0 { best = (p, gain, i) }
-            }
-            return best
-        }
-    }
 }
 
 // Matched mean-square levels from the same 80 ms of mic input. These
