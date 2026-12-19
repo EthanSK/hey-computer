@@ -11,7 +11,7 @@ voice-command-order	voice-command-order	Hello Chat	Show Voice   /   Mute chat   
 identity-light-defaults	identity-dark-defaults	New Voice chats	Model Bar sets up the new conversation
 identity-light-reply	groups-replies	Reply	End reply   /   Cancel reply
 groups-dictation	groups-dictation	Send Agent Flow	Add “new chat” for a separate thread
-groups-bridge	groups-bridge	Play video	Pause video during voice   /   On by default
+groups-bridge	groups-bridge	Play video	Pause video when speaking   /   On by default
 identity-light-commands	identity-dark-settings-recording	Spotify volume forty	Spotify volume undo
 groups-light-commands	groups-flash	Start Lights Action microphone	Philips Hue   /   Stop Lights Action to pause
 identity-dark-settings-end	identity-light-overview	Hey Computer	Find your first command on Home

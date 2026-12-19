@@ -65,6 +65,79 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         }
     }
 
+    @MainActor func testCommandMicWithoutCallPausesAndResumesTheSameVideo() async throws {
+        // Route synthetic frames through the actual listener callback and worker.
+        // No call identity, transcript, device, system tap or browser.
+        let bridge = Bridge(), reference = VideoSpeechReference()
+        let listener = SpeechListener(diagnostics: nil)
+        let video = PauseVideoDuringVoice(bridge: bridge, reference: reference)
+        func follow(listening: Bool = true, enabled: Bool = true, command: Bool = true) {
+            video.follow(listener, listening: listening, enabled: enabled,
+                         hasVideoCommand: command, reduce: true)
+        }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
+        var position = 0
+        func feed(voice: Bool, playback: Bool) async throws {
+            let frames = 960
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+            buffer.frameLength = AVAudioFrameCount(frames)
+            let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+            var stereo = [Float]()
+            for index in 0..<frames {
+                let t = Double(position + index) / 8000
+                let speaker: Float = playback ? Float(sin(1510*t) * (0.07 + 0.045*cos(42*t))) : 0
+                stereo.append(speaker)
+                stereo.append(speaker)
+                let local = Float(sin(790*t + 3*sin(13*t)) * (0.075 + 0.052*cos(71*t)))
+                samples[index] = 0.20 * speaker + (voice ? local : 0)
+            }
+            position += frames
+            try await Task.sleep(for: .milliseconds(100))
+            stereo.withUnsafeMutableBytes { bytes in
+                var buffers = AudioBufferList(mNumberBuffers: 1,
+                    mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(bytes.count),
+                                          mData: bytes.baseAddress))
+                reference.receive(&buffers, rate: 8000)
+            }
+            let time = ProcessInfo.processInfo.systemUptime
+            let callback = try XCTUnwrap(listener.onLiveMicrophone)
+            callback(buffer, time, false)
+            for _ in 0..<100 {
+                if video.monitor.points.last?.time == time { return }
+                try await Task.sleep(for: .milliseconds(3))
+            }
+            XCTFail("No fresh graph sample")
+        }
+        follow(listening: false)
+        XCTAssertNil(listener.onLiveMicrophone)
+        follow(enabled: false)
+        XCTAssertNil(listener.onLiveMicrophone)
+        follow(command: false)
+        XCTAssertNil(listener.onLiveMicrophone)
+        follow()
+        try await feed(voice: true, playback: false)
+        let diagnostic = video.monitor.diagnostics(now: ProcessInfo.processInfo.systemUptime)
+        XCTAssertNotNil(diagnostic["beforeDbFS"])
+        XCTAssertNil(diagnostic["afterDbFS"])
+        XCTAssertNil(diagnostic["reductionPercent"])
+        XCTAssertTrue(bridge.acquisitions.isEmpty)
+        try await feed(voice: false, playback: true)
+        XCTAssertTrue(bridge.acquisitions.isEmpty)
+        for _ in 0..<3 { try await feed(voice: true, playback: true) }
+        XCTAssertEqual(bridge.acquisitions.count, 1)
+        follow()
+        XCTAssertTrue(bridge.releases.isEmpty)
+        for _ in 0..<9 { try await feed(voice: false, playback: true) }
+        XCTAssertEqual(bridge.releases, bridge.acquisitions)
+        XCTAssertEqual(video.monitor.points.last?.reason, .playback)
+        for _ in 0..<3 { try await feed(voice: true, playback: true) }
+        XCTAssertEqual(bridge.acquisitions.count, 2)
+        follow(listening: false)
+        XCTAssertNil(listener.onLiveMicrophone)
+        XCTAssertEqual(bridge.releases, bridge.acquisitions)
+        XCTAssertTrue(video.monitor.points.isEmpty)
+    }
+
     @MainActor func testContinuousSpeechDoesNotRetakeManualControl() async {
         let bridge = Bridge()
         let turn = VideoSpeechTurn(bridge)

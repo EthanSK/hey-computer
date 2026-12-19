@@ -28,11 +28,11 @@ FEATURES = {
     "agent-flow-bridge": (
         "Agent Flow Bridge", "Go straight back to the good bit.",
         "Pause or rewind video with the Mac app and Chrome extension.",
-        "Agent Flow Bridge connects Hey Computer to supported Chrome players. You can also set the current tab’s zoom. The video controls work independently of Agent Flow dictation. During Codex Voice, you can pause the video automatically when you speak.",
+        "Agent Flow Bridge connects Hey Computer to supported Chrome players. You can also set the current tab’s zoom. The video controls work independently of Agent Flow dictation. While Hey Computer is listening, it can pause the video when you speak and resume when you stop.",
         ["Follow the Bridge installer instructions for the Mac app and its Chrome extension.",
          "Open the extension in the Chrome profile you use for video. Check the Bridge connection, then enable its commands in Hey Computer under Home → Commands → Agent Flow Bridge.",
          "Play a supported video. Try “Pause video” or “Rewind video twenty”. To enlarge the page, try “Set zoom 150”."],
-        "Player controls vary by site. For automatic pauses, check Pause video during voice under More Settings. View audio graph shows what the mic hears before and after filtering Mac sound. Other nearby voices can also count. YouTube volume changes the player’s own level. Chrome may share a zoom setting across pages on the same site.",
+        "Player controls vary by site. For automatic pauses, check Pause video when speaking under More Settings. View audio graph shows what the mic hears before and after filtering Mac sound. Other nearby voices can also count. YouTube volume changes the player’s own level. Chrome may share a zoom setting across pages on the same site.",
         ("Install Agent Flow Bridge","https://github.com/EthanSK/AgentFlow/tree/main/companions/youtube-bridge#install"),
         [("Pause video","01:42","The Chrome player pauses here."),("Rewind video twenty","01:22","The playhead moves back 20 seconds."),("Set zoom 150","150%","The current site is enlarged.")]),
     "codex-voice": (

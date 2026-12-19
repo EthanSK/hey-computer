@@ -1,10 +1,10 @@
 import Foundation
 
-// "Pause video during voice" follows the acoustic detector, independently
+// "Pause video when speaking" follows the acoustic detector, independently
 // of the words used for commands. Only observed audio can end a turn.
 struct VideoSpeechDecision {
     enum Reason: Equatable {
-        case quiet, playback, checking, nearby, manual
+        case quiet, playback, checking, nearby, manual, micOnly
     }
 
     private var notBefore = -Double.infinity

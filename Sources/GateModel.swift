@@ -1881,8 +1881,12 @@ extension GateModel {
             archive.boundary()
         }
     }
-    @Published private(set) var detectionRunning = false
-    @Published private(set) var checkingSpeech = false
+    @Published private(set) var detectionRunning = false {
+        didSet { if oldValue != detectionRunning { updateVideoSpeech() } }
+    }
+    @Published private(set) var checkingSpeech = false {
+        didSet { if oldValue != checkingSpeech { updateVideoSpeech() } }
+    }
     @Published private(set) var speechCheckText = ""
     @Published private(set) var computeText = "Local speech · Neural Engine + CPU"
     @Published private(set) var computeDetail = "Checking local model…"
@@ -2059,9 +2063,8 @@ extension GateModel {
         didSet { UserDefaults.standard.set(rewindVideoSeconds, forKey: VideoCommand.rewindSecondsPreference) }
     }
     private let videoSpeech = PauseVideoDuringVoice()
-    private var videoSpeechCall: String?
     @Published private(set) var nearbyVoiceDetected = false
-    // “Pause video during voice” starts on and remembers an explicit opt-out. — GPT-6.3 Astra
+    // “Pause video when speaking” starts on and remembers an explicit opt-out. — GPT-6.3 Astra
     @Published var pauseVideoDuringVoice = UserDefaults.standard.object(forKey: PauseVideoDuringVoice.preference) as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(pauseVideoDuringVoice, forKey: PauseVideoDuringVoice.preference)
@@ -2077,13 +2080,11 @@ extension GateModel {
     var videoMonitor: VideoSpeechMonitor { videoSpeech.monitor }
     var hasVideoCommand: Bool { HomeIntegration.video.commands.contains(where: commandAvailability.isEnabled) }
     private func updateVideoSpeech() {
-        let active = pauseVideoDuringVoice && enabled && !quitting && hasVideoCommand
-        let call = active ? videoSpeechCall : nil
-        videoSpeech.follow(call, reduce: reduceMacAudioDuringVoice)
-        listener.onLiveMicrophone = nil
-        if call != nil {
-            listener.onLiveMicrophone = { [weak self] in self?.videoSpeech.receive($0, at: $1, gap: $2) }
-        }
+        // Ethan's “voice” here means speaking into the command mic. The
+        // Codex call and its mute switch don't own that microphone.
+        videoSpeech.follow(listener, listening: enabled && detectionRunning && !checkingSpeech && !quitting,
+                           enabled: pauseVideoDuringVoice, hasVideoCommand: hasVideoCommand,
+                           reduce: reduceMacAudioDuringVoice)
     }
 
     @Published var restoreVideoMusicState = VideoMusicResumeContext.enabled() {
@@ -3376,7 +3377,9 @@ extension GateModel {
     // At most one later revision is logged per capture, never its words.
     private var finishedStartupObservation: (id: UUID, at: Double)?
     private var listeningTask: Task<Void, Never>?
-    private(set) var quitting = false
+    private(set) var quitting = false {
+        didSet { if oldValue != quitting { updateVideoSpeech() } }
+    }
     // "Last updated": set once a local warm update's Quit is admitted, so the exit can
     // leave a handover note for the next build. The target build, version and signed
     // code hash come from the prepared candidate, read before the update is
@@ -3990,11 +3993,6 @@ extension GateModel {
                     self.desktopCommandStatus = nil
                 }
                 self.observeReceiptCall(state.presence, call: state.callIdentifier)
-                let call = state.presence == .active && state.microphoneMuted != true ? state.callIdentifier : nil
-                if self.videoSpeechCall != call {
-                    self.videoSpeechCall = call
-                    self.updateVideoSpeech()
-                }
                 self.spotifyVolume.observe(state)
                 self.voiceClarity.observe(state)
                 self.voicePeerPriority.observe(state)
@@ -8261,7 +8259,6 @@ extension GateModel {
             updateListeningDelay = dockDelay
             if enabled { updateListeningDelay?.resumeActiveSession() }
             quitting = true
-            updateVideoSpeech()
         }
         if let handoff {
             guard canQuitLocalUpdate(transaction: handoff.transaction) else {

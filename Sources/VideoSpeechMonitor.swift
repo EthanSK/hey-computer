@@ -1,6 +1,6 @@
 import SwiftUI
 
-// A single trace for the detector already running in the call. Opening this
+// A single trace for the detector already using the command mic. Opening this
 // window never starts capture. Only the most recent level pairs and events
 // stay in memory. — GPT-6.3 Astra
 @MainActor final class VideoSpeechMonitor: ObservableObject {
@@ -20,7 +20,11 @@ import SwiftUI
     @Published private(set) var result = NotificationReplyCoordinator.MediaHold.none
     private(set) var reducing = true
 
-    func reset(running: Bool, reducing: Bool) {
+    private(set) var inactiveReason: String?
+    var paired: Bool { reducing && state != .live(.micOnly) }
+
+    func reset(running: Bool, reducing: Bool, inactiveReason: String? = nil) {
+        self.inactiveReason = inactiveReason
         self.reducing = reducing
         points.removeAll()
         paused.removeAll()
@@ -46,7 +50,9 @@ import SwiftUI
     }
     func observe(levels: VideoSpeechLevels, reason: VideoSpeechDecision.Reason, at time: Double) {
         guard state != .inactive, time.isFinite, time > (points.last?.time ?? -.infinity) else { return }
-        if let previous = points.last?.time, time - previous > 0.35 { unavailable() }
+        // Never plot a microphone-only sample as a filtered result.
+        if let previous = points.last, time - previous.time > 0.35 ||
+            (previous.reason == .micOnly) != (reason == .micOnly) { unavailable() }
         let change = state != .live(reason)
         if change {
             state = .live(reason)
@@ -62,7 +68,7 @@ import SwiftUI
     // Compare paired RMS amplitudes over a recent second. No percentage
     // for silence, a missing reference or a disabled filter.
     var reduction: Int? {
-        guard reducing, case .live = state, let last = points.last else { return nil }
+        guard paired, case .live = state, let last = points.last else { return nil }
         let recent = points.filter { last.time - $0.time <= 1 }
         var before = 0.0, after = 0.0
         for p in recent {
@@ -85,6 +91,7 @@ import SwiftUI
             Int((10 * log10(max(power.isFinite ? power : 0, 1e-12))).rounded())
         }
         fields["beforeDbFS"] = decibels(last.levels.before)
+        if last.reason == .micOnly { return fields }
         if reducing {
             fields["afterDbFS"] = decibels(last.levels.after)
             if let reduction { fields["reductionPercent"] = reduction }
@@ -95,8 +102,9 @@ import SwiftUI
 
     var status: String {
         switch state {
-        case .inactive: return "Waiting for an unmuted Voice call"
-        case .waiting: return reducing ? "Waiting for Mac audio" : "Waiting for microphone input"
+        case .inactive: return inactiveReason ?? "Waiting for the command microphone"
+        case .live(.micOnly): return "Microphone detected · waiting for Mac audio"
+        case .waiting: return "Waiting for microphone input"
         case .live(.manual): return "Manual playback control"
         case .live(.quiet): return "Listening"
         case .live(.playback): return "Mac audio reduced"
@@ -128,13 +136,6 @@ struct VideoReductionSetting: View {
 struct VideoSpeechChart: View {
     @ObservedObject var model: GateModel
     @ObservedObject var monitor: VideoSpeechMonitor
-    private var inactive: String? {
-        guard monitor.state == .inactive else { return nil }
-        if !model.pauseVideoDuringVoice { return "Pause video during voice is off" }
-        if !model.hasVideoCommand { return "Turn on a video command in Agent Flow Bridge" }
-        if !model.enabled { return "Listening is off" }
-        return nil
-    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -150,19 +151,19 @@ struct VideoSpeechChart: View {
             VideoLevelPlot(monitor: monitor)
                 .overlay {
                     if monitor.points.isEmpty {
-                        Text(inactive ?? monitor.status)
+                        Text(monitor.status)
                             .font(.callout).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
-            Text((monitor.reducing
+            Text((monitor.paired
                 ? "The blue line is what’s left after filtering."
                 : "The line shows the microphone without filtering.")
                 + " Shading marks detected speech. A pause mark means the browser confirmed the pause.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             VideoReductionSetting(model: model)
-            if monitor.state == .waiting && model.reduceMacAudioDuringVoice {
-                Text("Play sound on your Mac. If the graph stays empty, check System Audio Recording access in System Settings.")
+            if monitor.state == .live(.micOnly) {
+                Text("Automatic pauses need Mac audio first. If you’re playing sound, check System Audio Recording access in System Settings.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -186,7 +187,7 @@ struct VideoLevelPlot: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                if monitor.reducing {
+                if monitor.paired {
                     HStack(spacing: 4) {
                         ForEach(0..<3, id: \.self) { _ in Capsule().fill(.secondary).frame(width: 4, height: 2) }
                         Text("Mic before")
@@ -194,7 +195,7 @@ struct VideoLevelPlot: View {
                 }
                 HStack(spacing: 4) {
                     Capsule().fill(Color.accentColor).frame(width: 16, height: 3)
-                    Text(monitor.reducing ? "After filtering" : "Microphone")
+                    Text(monitor.paired ? "After filtering" : "Microphone")
                 }
                 Label("Video paused", systemImage: "pause.fill").foregroundStyle(.primary)
                 Spacer()
@@ -219,7 +220,7 @@ struct VideoLevelPlot: View {
                     let span = CGRect(x: x(p.time), y: 0, width: x(next.time) - x(p.time), height: size.height)
                     context.fill(Path(span), with: .color(.accentColor.opacity(0.14)))
                 }
-                for before in [true, false] where !before || monitor.reducing {
+                for before in [true, false] where !before || monitor.paired {
                     var trace = Path()
                     var previous: Double?
                     for p in points {
@@ -245,7 +246,7 @@ struct VideoLevelPlot: View {
             HStack { Text("10 seconds ago"); Spacer(); Text("Now") }.font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(monitor.reducing ? "Microphone before and after filtering Mac playback" : "Microphone without filtering")
+        .accessibilityLabel(monitor.paired ? "Microphone before and after filtering Mac playback" : "Microphone without filtering")
         .accessibilityValue(monitor.status + (monitor.reduction.map { ". Level reduced by \($0) percent." } ?? ""))
     }
 }

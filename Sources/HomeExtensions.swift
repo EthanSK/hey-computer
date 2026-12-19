@@ -344,13 +344,13 @@ struct VideoSpeechSetting: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Toggle("Pause video during voice", isOn: $model.pauseVideoDuringVoice)
+            Toggle("Pause video when speaking", isOn: $model.pauseVideoDuringVoice)
                 .toggleStyle(.checkbox)
                 .disabled(disabled && !model.pauseVideoDuringVoice)
                 .accessibilityIdentifier("pauseVideoDuringVoice")
-                .help(disabled ? "Turn on a video command first." : "Pause a Chrome video during speech in a Codex Voice call.")
+                .help(disabled ? "Turn on a video command first." : "Pause a Chrome video when the command microphone picks up nearby speech.")
             Text(disabled ? "Turn on a video command in Agent Flow Bridge to use this." :
-                 "During a Voice call, nearby speech can pause the video. It resumes after a short silence.")
+                 "While Hey Computer is listening, nearby speech can pause a video. It resumes when you stop speaking. No Voice call is needed.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if showReduction { VideoReductionSetting(model: model) }
             HStack {

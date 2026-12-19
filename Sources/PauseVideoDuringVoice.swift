@@ -43,34 +43,52 @@ import Foundation
     static let preference = "pauseVideoDuringVoice"
     static let reductionPreference = "reduceMacAudioDuringVoice"
     let monitor = VideoSpeechMonitor()
-    private let worker = VideoSpeechWorker()
+    private let worker: VideoSpeechWorker
+    private let suppliedBridge: NotificationReplyVideoHolding?
+    private lazy var turn: VideoSpeechTurn = {
+        let turn = VideoSpeechTurn(suppliedBridge ?? NotificationReplyVideoHold(requireBoundPlayer: true))
+        turn.onResult = { [weak self] result in self?.monitor.bridgeResult(result) }
+        return turn
+    }()
     private var evidence = VideoSpeechDecision()
-    private var reduce = true
-    private lazy var turn = VideoSpeechTurn(NotificationReplyVideoHold(requireBoundPlayer: true))
-    private var call: String?
     private var generation = UUID()
+    private var running = false
     var onSpeech: ((Bool) -> Void)?
     private var speaking = false {
         didSet { if oldValue != speaking { onSpeech?(speaking) } }
     }
 
-    func follow(_ current: String?, reduce: Bool = true) {
-        guard call != current || self.reduce != reduce else { return }
-        if call != nil {
-            turn.finish()
-            speaking = false
-        }
+    init(bridge: NotificationReplyVideoHolding? = nil, reference: VideoSpeechReference? = nil) {
+        worker = VideoSpeechWorker(reference: reference)
+        suppliedBridge = bridge
+    }
+
+    // Follow the one live command listener, even outside Codex Voice.
+    // Switching the graph on or off never starts or stops a microphone.
+    func follow(_ listener: SpeechListener, listening: Bool, enabled: Bool,
+                hasVideoCommand: Bool, reduce: Bool) {
+        let inactive: String?
+        if !enabled { inactive = "Pause video when speaking is off" }
+        else if !hasVideoCommand { inactive = "Turn on a video command in Agent Flow Bridge" }
+        else if !listening { inactive = "Waiting for the command microphone" }
+        else { inactive = nil }
+        let active = inactive == nil
+        guard running != active || monitor.reducing != reduce || monitor.inactiveReason != inactive else { return }
         generation = UUID()
-        call = current
-        self.reduce = reduce
+        listener.onLiveMicrophone = nil
+        if running { turn.finish() }
+        speaking = false
+        running = active
         evidence.reset(at: ProcessInfo.processInfo.systemUptime)
-        monitor.reset(running: current != nil, reducing: reduce)
-        turn.onResult = { [weak self] result in self?.monitor.bridgeResult(result) }
-        worker.setActive(current != nil, reducing: reduce)
+        monitor.reset(running: active, reducing: reduce, inactiveReason: inactive)
+        worker.setActive(active, reducing: reduce)
+        if active {
+            listener.onLiveMicrophone = { [weak self] in self?.receive($0, at: $1, gap: $2) }
+        }
     }
 
     func manualControl() {
-        guard call != nil else { return }
+        guard running else { return }
         generation = UUID()
         evidence.reset(at: ProcessInfo.processInfo.systemUptime, manualControl: true)
         turn.finish()
@@ -78,12 +96,12 @@ import Foundation
         monitor.manualControl()
     }
 
-    func receive(_ frame: AVAudioPCMBuffer, at time: Double, gap: Bool) {
-        guard call != nil else { return }
+    private func receive(_ frame: AVAudioPCMBuffer, at time: Double, gap: Bool) {
+        guard running else { return }
         if gap { generation = UUID(); evidence.interrupt(at: time); monitor.unavailable() }
         let token = generation
         worker.process(frame, time: time, gap: gap, hasOwner: turn.hasOwner) { [weak self] decision in
-            guard let self, self.generation == token, self.call != nil,
+            guard let self, self.generation == token, self.running,
                   ProcessInfo.processInfo.systemUptime - time < 0.30 else { return }
             guard let decision else {
                 // No inferred silence or Play from missing audio. An unrenewed
@@ -91,6 +109,12 @@ import Foundation
                 self.evidence.interrupt(at: time)
                 self.speaking = false
                 self.monitor.unavailable()
+                return
+            }
+            if decision.micOnly {
+                self.evidence.interrupt(at: time)
+                self.speaking = false
+                self.monitor.observe(levels: decision.levels, reason: .micOnly, at: time)
                 return
             }
             let reason = self.evidence.observe(speaking: decision.speaking, local: decision.local,
@@ -113,9 +137,18 @@ private final class VideoSpeechWorker: @unchecked Sendable {
         let levels: VideoSpeechLevels
         let speaking: Bool
         let local: Bool
+        var micOnly = false
     }
     private var reducing = true
+    private let suppliedReference: VideoSpeechReference?
     private var tap: VideoSpeechTap?
+    private var attempted = false
+    private var paired = false
+
+    init(reference: VideoSpeechReference?) {
+        suppliedReference = reference
+    }
+
     private var mic = [Float]()
     private var band = VideoSpeechBand()
     private var detector = VideoSpeechDetector()
@@ -128,12 +161,7 @@ private final class VideoSpeechWorker: @unchecked Sendable {
             detector = VideoSpeechDetector()
             reset()
             self.reducing = reducing
-            guard active, reducing else { return }
-            let input = VideoSpeechTap()
-            if input.start() {
-                tap = input
-                detector.outputDelay = VideoSpeechTap.outputDelay()
-            } else { Diagnostics.shared.record("voice.video.reference_unavailable") }
+            attempted = !active || !reducing || suppliedReference != nil
         }
     }
     private func reset() {
@@ -146,16 +174,28 @@ private final class VideoSpeechWorker: @unchecked Sendable {
                  result: @escaping @MainActor (Observation?) -> Void) {
         queue.async { [self] in
             let hz = buffer.format.sampleRate
-            let reference: (left: [Float], right: [Float])? = reducing
-                ? tap?.reference.snapshot(finishingTurn: hasOwner && detector.speaking) : ([], [])
             guard let samples = buffer.floatChannelData?[0], (8000...384000).contains(hz),
-                  ProcessInfo.processInfo.systemUptime - time < 0.25,
-                  let reference else {
+                  ProcessInfo.processInfo.systemUptime - time < 0.25 else {
                 reset()
                 Task { @MainActor in result(nil) }
                 return
             }
-            if gap || time - last > 0.30 || rate != hz { reset() }
+            // Open the reference only upon receiving a real live mic frame.
+            // Neither a preference read nor a recognition fixture opens a tap.
+            if !attempted {
+                attempted = true
+                let input = VideoSpeechTap()
+                if input.start() {
+                    tap = input
+                    detector.outputDelay = VideoSpeechTap.outputDelay()
+                } else { Diagnostics.shared.record("voice.video.reference_unavailable") }
+            }
+            let source = suppliedReference ?? tap?.reference
+            let reference: (left: [Float], right: [Float])? = reducing
+                ? source?.snapshot(finishingTurn: hasOwner && detector.speaking) : ([], [])
+            // Do not carry mic-only samples into the first playback comparison.
+            if gap || time - last > 0.30 || rate != hz || paired != (reference != nil) { reset() }
+            paired = reference != nil
             last = time
             rate = hz
             var value: Observation?
@@ -163,9 +203,18 @@ private final class VideoSpeechWorker: @unchecked Sendable {
                 guard let v = band.append(samples[i], rate: hz) else { continue }
                 mic.append(v)
                 if mic.count == VideoSpeechDetector.window {
-                    let speech = detector.observe(mic, left: reference.left, right: reference.right)
-                    value = Observation(levels: detector.levels, speaking: speech,
-                                        local: detector.nearbyFrame || value?.local == true)
+                    if let reference {
+                        let speech = detector.observe(mic, left: reference.left, right: reference.right)
+                        value = Observation(levels: detector.levels, speaking: speech,
+                                            local: detector.nearbyFrame || value?.local == true)
+                    } else {
+                        // Show live mic levels while the Mac is silent. No
+                        // invented echo reduction, pause or release evidence.
+                        detector.discontinuity()
+                        let power = PlaybackProjection.energy(mic, mic.indices) / Float(mic.count)
+                        value = Observation(levels: .init(before: power, after: power),
+                                            speaking: false, local: false, micOnly: true)
+                    }
                     mic.removeFirst(VideoSpeechDetector.hop)
                 }
             }

@@ -1,7 +1,7 @@
 import Accelerate
 import Foundation
 
-// Ethan's “Pause video during voice” listens for nearby speech over Mac playback.
+// Ethan's “Pause video when speaking” listens for nearby speech over Mac playback.
 // Both streams are reduced to the same speech band. Estimate the acoustic path
 // afresh on each window, so an old gain or Bluetooth delay cannot become a
 // permanent subtraction. No voiceprint or transcription. — GPT-6.3 Astra

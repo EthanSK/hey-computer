@@ -61,8 +61,8 @@ final class VideoSpeechReference: @unchecked Sendable {
     }
 }
 
-// Private, unmuted system mix. Lifetime is limited to enabled, listening
-// Voice calls. Never selects a device, captures a second mic or renders audio.
+// Private, unmuted system mix. Active only while listening for speech
+// with automatic pauses and filtering enabled. Never selects a device, captures a second mic or renders audio.
 // Creation and destruction run on the same serial queue. — GPT-6.3 Astra
 final class VideoSpeechTap {
     private var tap = AudioObjectID(0), device = AudioObjectID(0)
@@ -85,7 +85,7 @@ final class VideoSpeechTap {
     func start() -> Bool {
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         description.isPrivate = true
-        description.name = "Hey Computer · Pause video during voice"
+        description.name = "Hey Computer · Pause video when speaking"
         description.uuid = UUID()
         description.muteBehavior = .unmuted
         guard AudioHardwareCreateProcessTap(description, &tap) == noErr else { return false }

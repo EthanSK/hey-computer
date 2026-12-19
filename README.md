@@ -245,11 +245,11 @@ Use a command’s gear to edit its phrases. The coloured dot sets the flash you 
 
 **Agent Flow** handles dictation. **Agent Flow Bridge** handles browser video and Set zoom. Under **Commands**, Zoom in and Zoom out work across apps. Play music, Pause music and Next track use the Mac’s playback controls. Spotify’s own volume is under **Spotify**.
 
-### Pause video during voice
+### Pause video when speaking
 
-**Pause video during voice** starts on. Turn it off in **More Settings → Video during Voice** or **Home → Commands → Agent Flow Bridge**. Both controls remember the same choice. Enable a video command and the bridge’s automatic pause control. The bridge needs to support keeping a pause tied to the original player and clip.
+**Pause video when speaking** starts on. Turn it off in **More Settings → Automatic video pauses** or **Home → Commands → Agent Flow Bridge**. Both controls remember the same choice. Enable a video command and the bridge’s automatic pause control. The bridge needs to support keeping a pause tied to the original player and clip.
 
-During an unmuted Codex Voice call with listening on, Hey Computer can pause a video as soon as it detects nearby speech. It doesn’t wait for a recognised word. After about 0.7 seconds without nearby speech, it asks the browser to resume the same clip, unless you took control. **Ignore Mac audio when listening for speech** starts on. Hey Computer uses the reported speaker delay as a starting point. It compares the microphone with both channels of Mac playback over the last three seconds and allows for steady background noise. The comparison needs to hear Mac playback before the first pause. Turning this off skips the comparison. It leaves spoken commands, the call audio and your speaker volume alone.
+While listening is on, Hey Computer can pause a supported Chrome video when the command microphone picks up nearby speech. This also works outside a Codex Voice call and when the call is muted. It doesn’t wait for a recognised word. After about 0.7 seconds without nearby speech, it asks the browser to resume the same clip, unless you took control. **Ignore Mac audio when listening for speech** starts on. Hey Computer uses the reported speaker delay as a starting point. It compares the microphone with both channels of Mac playback over the last three seconds and allows for steady background noise. Until the first Mac playback comes through, the graph shows the microphone alone and automatic pauses wait. Turning this off skips the comparison. It leaves spoken commands, the call audio and your speaker volume alone.
 
 **View audio graph** shows ten seconds of microphone levels. The blue line shows what remains after filtering. The percentage estimates the drop in level over the last second. Shading marks detected speech. A pause mark appears when the browser confirms a pause. Taking over playback or changing clips cancels the automatic resume.
 

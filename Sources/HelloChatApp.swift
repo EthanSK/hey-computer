@@ -2802,7 +2802,7 @@ struct SettingsView: View {
                     Text("About").font(.system(.headline, design: .rounded))
                 }.textCase(nil).hchatRibbon()
             }
-            Section("Video during Voice", symbol: "play.rectangle") {
+            Section("Automatic video pauses", symbol: "play.rectangle") {
                 VideoSpeechSetting(model: model, disabled: !model.hasVideoCommand, showReduction: true)
             }
             VoiceClaritySettingsSection(clarity: model.voiceClarity)

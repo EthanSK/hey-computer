@@ -1373,3 +1373,7 @@ Run 50446503953 passed both click paths, then the test process exited 139 after 
 
 - Keep creation tracking and Model Bar on the same settled input snapshot. Observing creation before settling discarded a real new thread while Model Bar later reported ready. Accept a single key change only when both the thread and the call postdate the settle. Keep input after creation, replacements and reused threads protected. A first Voice tool handoff can arrive after the native launch deadline. Only a speed-only grant after model and effort confirmation may use that later clock.
 - For settings inside the palette, put the editor stack inside the content and the native drag area outside it. Test AppKit hit testing on the title with an editor open, nested dismissal, the narrowest window and scrolling after resize. An offscreen test can intercept performDrag without moving the user's pointer.
+
+## 19 December 2026 — Automatic video pauses follow the command microphone
+
+Codex call presence and mute state excluded ordinary speech even with working command audio. Bind the live frame callback to the listening lifecycle and both video gates. Use a real playback signal to establish the Mac reference before making filtered decisions. A live raw meter alone proves neither reference availability nor a successful browser pause. Exercise the actual listener callback, worker, detector and hold/release path with injected audio and a fake bridge. Check the installed app's live levels independently of call state.
