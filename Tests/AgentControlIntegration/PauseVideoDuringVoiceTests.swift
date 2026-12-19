@@ -1,4 +1,6 @@
 import Foundation
+import SwiftUI
+import AVFoundation
 import XCTest
 @testable import HelloChat
 
@@ -116,9 +118,10 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
               FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path == URL(fileURLWithPath: home).resolvingSymlinksInPath().path,
               FileManager.default.fileExists(atPath: home + "/control-fixture-owner") else { throw XCTSkip("Needs isolated app profile") }
         let key = PauseVideoDuringVoice.preference
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(saved, forKey: key) }
-        UserDefaults.standard.removeObject(forKey: key)
+        let reduction = PauseVideoDuringVoice.reductionPreference
+        let saved = [key, reduction].map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        defer { for (name, value) in saved { UserDefaults.standard.set(value, forKey: name) } }
+        for (name, _) in saved { UserDefaults.standard.removeObject(forKey: name) }
         let model = GateModel(enableSpotifyControl: false)
         let control = HAgentControl(model, zoom: InterfaceZoom(), updater: AppUpdater())
         func request(_ op: String, _ args: [String: Any] = [:]) throws -> HControlRequest {
@@ -126,6 +129,7 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
                 "expiresAt": Date().timeIntervalSince1970 + 20, "operation": op, "arguments": args]))
         }
         XCTAssertTrue(model.pauseVideoDuringVoice)
+        XCTAssertTrue(model.reduceMacAudioDuringVoice)
         for value in [false, true] {
             let read = try await control.handle(request("settings.read"))
             let before = try XCTUnwrap(read.result as? [String: Any])
@@ -135,6 +139,155 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
             XCTAssertEqual(UserDefaults.standard.bool(forKey: key), value)
             XCTAssertEqual(GateModel(enableSpotifyControl: false).pauseVideoDuringVoice, value)
             XCTAssertFalse(model.nearbyVoiceDetected)
+            let updated = try await control.handle(request("settings.read"))
+            let after = try XCTUnwrap(updated.result as? [String: Any])
+            XCTAssertEqual((after["settings"] as? [String: Any])?[reduction] as? Bool, !value)
+            _ = try await control.handle(request("settings." + reduction, ["value": value, "revision": try XCTUnwrap(after["revision"] as? String)]))
+            XCTAssertEqual(model.reduceMacAudioDuringVoice, value)
+            XCTAssertEqual(GateModel(enableSpotifyControl: false).reduceMacAudioDuringVoice, value)
+            XCTAssertEqual(model.pauseVideoDuringVoice, value)
+        }
+    }
+
+    func testWordsAndMatchingLocalSpeechAreBothRequired() {
+        var evidence = VideoSpeechDecision()
+        let nearby = VideoSpeechLevels(before: 0.01, after: 0.008)
+        let playback = VideoSpeechLevels(before: 0.01, after: 0.00001)
+        XCTAssertEqual(evidence.observe(speaking: true, local: true, levels: nearby, at: 10), .waitingForWords)
+        XCTAssertFalse(evidence.active)
+        evidence.heardWord(at: 10.1)
+        XCTAssertEqual(evidence.observe(speaking: true, local: false, levels: nearby, at: 10.2), .nearby)
+        XCTAssertTrue(evidence.active)
+        XCTAssertEqual(evidence.observe(speaking: false, local: false, levels: playback, at: 11.5), .playback)
+        evidence.heardWord(at: 11.4)
+        XCTAssertEqual(evidence.observe(speaking: true, local: true, levels: nearby, at: 11.6), .waitingForWords)
+        evidence.heardWord(at: 12.6)
+        XCTAssertEqual(evidence.observe(speaking: false, local: false, levels: playback, at: 12.6), .playback)
+        XCTAssertEqual(evidence.observe(speaking: true, local: true, levels: nearby, at: 13.0), .waitingForWords)
+        XCTAssertFalse(evidence.active)
+        evidence.reset(at: 13.1, manualControl: true)
+        evidence.heardWord(at: 13.15)
+        XCTAssertEqual(evidence.observe(speaking: true, local: true, levels: nearby, at: 13.2), .manual)
+        XCTAssertEqual(evidence.observe(speaking: false, local: false, levels: playback, at: 14.45), .playback)
+        evidence.heardWord(at: 14.55)
+        XCTAssertEqual(evidence.observe(speaking: true, local: true, levels: nearby, at: 14.6), .nearby)
+        evidence.reset(at: 14.65)
+        XCTAssertFalse(evidence.active)
+    }
+
+    func testRecognitionClockRejectsRevisionsAndGaps() {
+        var clock = VideoSpeechWords()
+        XCTAssertNil(clock.observe([], inputTime: 1, capturedAt: 100))
+        XCTAssertNil(clock.observe([("?", 0.8, 1)], inputTime: 1, capturedAt: 100))
+        XCTAssertEqual(clock.observe([("a", 1, 1.25)], inputTime: 1.75, capturedAt: 100), 99.5)
+        XCTAssertNil(clock.observe([("b", 1, 1.25)], inputTime: 1.75, capturedAt: 101))
+        XCTAssertNil(clock.observe([("b", 1, 2.0)], inputTime: 3.1, capturedAt: 102))
+        XCTAssertNil(clock.observe([("b", 1, 4.0)], inputTime: 3.1, capturedAt: 102))
+        XCTAssertNil(clock.observe([("b", 1, .nan)], inputTime: 3.1, capturedAt: 102))
+    }
+
+    func testLongDelayedDialogueAndNoReduction() {
+        // Around three seconds of delay with callback batching and a reflection.
+        var seed: UInt32 = 28
+        let reference: [Float] = (0..<VideoSpeechDetector.history).map { _ in
+            seed = 1664525 &* seed &+ 1013904223
+            return Float(seed) / Float(UInt32.max) - 0.5
+        }
+        let mic = (0..<VideoSpeechDetector.window).map { reference[670 + $0] * 0.3 + reference[584 + $0] * 0.1 }
+        var detector = VideoSpeechDetector()
+        XCTAssertFalse(detector.observe(mic, left: reference, right: Array(reference.reversed())))
+        XCTAssertGreaterThan(detector.levels.before, 0)
+        XCTAssertLessThan(detector.levels.after, detector.levels.before * 0.02)
+        _ = detector.observe(mic, left: [], right: [])
+        XCTAssertEqual(detector.levels.before, detector.levels.after)
+    }
+
+    @MainActor func testAllGroupsToggleAndReopenOnTheirOwn() {
+        let groups = CommandGroupVisibility()
+        XCTAssertTrue(CommandSection.choices.allSatisfy(groups.shows))
+        groups.set(false, for: .custom)
+        XCTAssertEqual(groups.action, "Collapse All")
+        groups.toggleAll()
+        XCTAssertTrue(CommandSection.choices.allSatisfy { !groups.shows($0) })
+        XCTAssertEqual(groups.action, "Expand All")
+        groups.toggleAll()
+        XCTAssertTrue(CommandSection.choices.allSatisfy(groups.shows))
+        groups.toggleAll()
+        groups.set(true, for: .notifications)
+        XCTAssertEqual(CommandSection.choices.filter(groups.shows), [.notifications])
+        XCTAssertEqual(groups.action, "Collapse All")
+    }
+
+    @MainActor func testGraphUsesPairedSamplesAndConfirmedPausesOnly() {
+        let monitor = VideoSpeechMonitor()
+        monitor.reset(running: true, reducing: true)
+        XCTAssertNil(monitor.reduction)
+        for i in 0...160 {
+            monitor.observe(levels: .init(before: 0.04, after: 0.01), reason: .nearby, at: Double(i) / 10)
+        }
+        XCTAssertEqual(monitor.reduction, 50)
+        XCTAssertLessThanOrEqual(monitor.points.count, 101)
+        monitor.bridgeResult(.unconfirmed)
+        XCTAssertTrue(monitor.paused.isEmpty)
+        monitor.bridgeResult(.paused)
+        monitor.bridgeResult(.paused)
+        XCTAssertEqual(monitor.paused, [16])
+        monitor.unavailable()
+        XCTAssertNil(monitor.reduction)
+        monitor.reset(running: true, reducing: false)
+        monitor.observe(levels: .init(before: 0.04, after: 0.04), reason: .nearby, at: 20)
+        XCTAssertNil(monitor.reduction)
+        XCTAssertTrue(monitor.paused.isEmpty)
+        monitor.reset(running: false, reducing: true)
+        XCTAssertTrue(monitor.points.isEmpty)
+    }
+
+    @MainActor func testLevelsAndGroupsRenderedWithoutOpeningAWindow() async throws {
+        _ = NSApplication.shared
+        guard let folder = ProcessInfo.processInfo.environment["HEY_COMPUTER_GRAPH_RENDERS"] else {
+            throw XCTSkip("Optional light and dark mode captures")
+        }
+        let model = GateModel(enableSpotifyControl: false)
+        let monitor = model.videoMonitor
+        monitor.reset(running: true, reducing: true)
+        let start = ProcessInfo.processInfo.systemUptime - 10
+        for i in 0...100 {
+            let before = Float(0.001 + 0.0007 * cos(Double(i)*0.54))
+            let speech = (55...78).contains(i)
+            monitor.observe(levels: .init(before: before, after: before * (speech ? 0.8 : 0.012)),
+                            reason: speech ? .nearby : .playback, at: start + Double(i) / 10)
+            if i == 60 { monitor.bridgeResult(.paused) }
+        }
+        for dark in [false, true] {
+            let groups = CommandGroupVisibility()
+            let root = VStack {
+                CommandsHeading(groups: groups)
+                ExtensionGroup(section: .custom) { Text("Custom commands") } controls: { EmptyView() } content: {
+                    Text("Example command")
+                }
+                VideoSpeechSetting(model: model, disabled: false, showReduction: true)
+            }.environment(groups).padding().frame(maxWidth: .infinity).background(Color(nsColor: .windowBackgroundColor))
+            let view = NSHostingView(rootView: root)
+            func capture(_ name: String, _ host: NSView) async throws {
+                host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                host.frame = NSRect(x: 0, y: 0, width: 520, height: 450)
+                try await Task.sleep(nanoseconds: 35_000_000)
+                host.layoutSubtreeIfNeeded()
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                let url = URL(fileURLWithPath: folder).appendingPathComponent(name + (dark ? "-dark.png" : "-light.png"))
+                try data.write(to: url)
+            }
+            try await capture("expanded", view)
+            let height = view.fittingSize.height
+            groups.toggleAll()
+            try await capture("collapsed", view)
+            XCTAssertLessThan(view.fittingSize.height, height)
+            groups.toggleAll()
+            try await capture("reopened", view)
+            XCTAssertEqual(view.fittingSize.height, height, accuracy: 1)
+            try await capture("graph", NSHostingView(rootView: VideoSpeechChart(model: model, monitor: monitor)))
         }
     }
 }

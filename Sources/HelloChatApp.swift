@@ -665,6 +665,14 @@ struct HelloChatApp: App {
                     .help("Open GitHub to look for a known issue or report a new one.")
             }
         }
+        Window("Mac audio reduction", id: VideoSpeechMonitor.windowID) {
+            VideoSpeechChart(model: model, monitor: model.videoMonitor)
+                .modifier(SettingsPalette())
+                .background(InitialWindowPlacement())
+        }
+        .defaultSize(width: 580, height: 430)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.disabled)
         Window(AppVersion.settingsTitle, id: "settings") {
             SettingsView(model: model, zoom: zoom, updater: updater)
                 .modifier(SettingsPalette())
@@ -932,6 +940,7 @@ struct MainView: View {
     @State private var showingTranscriptLegend = false
     @State private var transcriptShowNewestRequest = 0
     @State private var homeRenderingVisible = true
+    @State private var commandGroups = CommandGroupVisibility()
     @State private var startupSkill: StartupSpeechSkillInstaller.State = .available
     private var preparing: Bool { (model.busy && model.status == "Starting") || model.changingModel }
     var body: some View {
@@ -1086,11 +1095,15 @@ struct MainView: View {
                             .accessibilityLabel("More settings").accessibilityIdentifier("moreSettings")
                     }
                 }
-                Section("Commands", symbol: "desktopcomputer") {
+                Section {
                     MacCommands(model: model)
                     HomeExtensions(model: model)
                     CustomCommandsSection(model: model)
-                }.id(GateModel.HomeSection.commands.rawValue)
+                } header: {
+                    CommandsHeading(groups: commandGroups)
+                }
+                .environment(commandGroups)
+                .id(GateModel.HomeSection.commands.rawValue)
             }
             .hchatForm()
             .modifier(CustomCommandEditing(model: model))
@@ -2785,6 +2798,9 @@ struct SettingsView: View {
                     MenuBarIcon(enabled: true).accessibilityHidden(true)
                     Text("About").font(.system(.headline, design: .rounded))
                 }.textCase(nil).hchatRibbon()
+            }
+            Section("Video during Voice", symbol: "play.rectangle") {
+                VideoSpeechSetting(model: model, disabled: !model.hasVideoCommand, showReduction: true)
             }
             VoiceClaritySettingsSection(clarity: model.voiceClarity)
             Section("Voice chats", symbol: "phone.fill") {

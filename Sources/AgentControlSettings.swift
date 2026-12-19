@@ -44,6 +44,7 @@ extension HAgentControl {
             "automaticListening": \.automaticListening, "similarPhrases": \.similarPhrases, "bringHomeForward": \.bringHomeForward,
             "stopSkydiveBeforeVoice": \.stopSkydiveBeforeVoice,
             PauseVideoDuringVoice.preference: \.pauseVideoDuringVoice,
+            PauseVideoDuringVoice.reductionPreference: \.reduceMacAudioDuringVoice,
             "commandLightPulse": \.commandLightPulse,
             "showChatPinnedOnly": \.showChatPinnedOnly, "restoreVideoMusicState": \.restoreVideoMusicState,
             "switchInputUseCommandMicrophone": \.switchInputUseCommandMicrophone
@@ -399,6 +400,7 @@ extension HAgentControl {
             "commandLightPulse": model.commandLightPulse,
             "stopSkydiveBeforeVoice": model.stopSkydiveBeforeVoice, "skydiveStopConfigured": model.skydiveStopConfigured,
             PauseVideoDuringVoice.preference: model.pauseVideoDuringVoice,
+            PauseVideoDuringVoice.reductionPreference: model.reduceMacAudioDuringVoice,
             "restoreVideoMusicState": model.restoreVideoMusicState,
             "switchInputUseCommandMicrophone": model.switchInputUseCommandMicrophone,
             "switchInputMicrophone": model.switchInputMicrophones.selectedUID,

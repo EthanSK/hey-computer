@@ -13,6 +13,7 @@ import unittest
 
 # The Pages and app release jobs both invoke this suite.
 from test_extension_pages import ExtensionTests
+from extension_pages import FEATURES as site_features
 
 spec = importlib.util.spec_from_file_location("prepare_site", Path(__file__).with_name("prepare-site.py"))
 assert spec is not None and spec.loader is not None
@@ -53,13 +54,26 @@ class ReferenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             site.reference_table(self.table + "| a | b | c |\n", self.header)
 
+    def test_one_wordmark_and_headline(self):
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        pages = [docs / "index.html"] + [docs / (slug + ".html") for slug in site_features]
+        for path in pages:
+            page = path.read_text()
+            with self.subTest(page=path.name):
+                self.assertEqual(page.count('<a class="brand" href="./">Hey Computer</a>'), 1)
+                self.assertEqual(page.count("<h1"), 1)
+                self.assertIn('href="' + ("#extensions" if path.name == "index.html" else "./#extensions") + '">Integrations</a>', page)
+        home = pages[0].read_text()
+        self.assertIn(site.reference_tagline((docs.parent / "README.md").read_text()), home)
+        self.assertNotIn('class="tagline"', home)
+
     def test_tagline_has_one_editable_original(self):
-        source = "<!-- tagline:start -->\nHands-free AGI.\n<!-- tagline:end -->"
-        self.assertEqual(site.reference_tagline(source), '<p class="tagline">Hands-free AGI.</p>')
-        self.assertEqual(site.reference_tagline(source.replace("Hands-free AGI.", "Speech & <text>")),
-                         '<p class="tagline">Speech &amp; &lt;text&gt;</p>')
-        for invalid in ["", source + source, source.replace("Hands-free AGI.", " "),
-                        source.replace("Hands-free AGI.", "two\nlines"), source + "<!-- tagline:start -->"]:
+        source = "<!-- tagline:start -->\nHands-free control\n<!-- tagline:end -->"
+        self.assertEqual(site.reference_tagline(source), '<h1 id="title">Hands-free <span class="phrase">control</span></h1>')
+        self.assertEqual(site.reference_tagline(source.replace("Hands-free control", "Speech & <text>")),
+                         '<h1 id="title">Speech &amp; <span class="phrase">&lt;text&gt;</span></h1>')
+        for invalid in ["", source + source, source.replace("Hands-free control", " "),
+                        source.replace("Hands-free control", "two\nlines"), source + "<!-- tagline:start -->"]:
             with self.subTest(source=invalid), self.assertRaises(ValueError):
                 site.reference_tagline(invalid)
 

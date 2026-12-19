@@ -2,7 +2,7 @@ import AVFoundation
 import CoreAudio
 import Foundation
 
-// A half-second stereo ring. The output callback never waits on the
+// A rolling stereo playback history. The output callback never waits on the
 // detector, allocates sample arrays or writes to a playback device. A lost
 // callback invalidates the history for the next comparison. — GPT-6.3 Astra
 final class VideoSpeechReference: @unchecked Sendable {
@@ -43,8 +43,17 @@ final class VideoSpeechReference: @unchecked Sendable {
         defer { lock.unlock() }
         // A denied Core Audio tap can return silent buffers. Prove real
         // playback before arming, then allow silence while paused. — GPT-6.3 Astra
-        guard proved, count == left.count, ProcessInfo.processInfo.systemUptime - last < 0.15 else { return nil }
-        return (Array(left[index...] + left[..<index]), Array(right[index...] + right[..<index]))
+        guard proved, count >= VideoSpeechDetector.minimumHistory, ProcessInfo.processInfo.systemUptime - last < 0.15 else { return nil }
+        let start = (index + left.count - count) % left.count
+        func ordered(_ values: [Float]) -> [Float] {
+            if start < index { return Array(values[start..<index]) }
+            var output = [Float]()
+            output.reserveCapacity(count)
+            output.append(contentsOf: values[start...])
+            output.append(contentsOf: values[..<index])
+            return output
+        }
+        return (ordered(left), ordered(right))
     }
 }
 

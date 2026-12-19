@@ -9,6 +9,7 @@ import Foundation
     private let bridge: NotificationReplyVideoHolding
     private var owner: UUID?
     private var renewal = 0.0
+    var onResult: ((NotificationReplyCoordinator.MediaHold) -> Void)?
     init(_ bridge: NotificationReplyVideoHolding) { self.bridge = bridge }
     func observe(speaking: Bool, now: Double) {
         guard speaking else { finish(); return }
@@ -24,6 +25,7 @@ import Foundation
         renewal = now + 5
         bridge.acquire(id) { [weak self] state in
             guard self?.owner == id else { return }
+            self?.onResult?(state)
             Diagnostics.shared.record("voice.video.hold", info: ["state": String(describing: state)])
         }
     }
@@ -38,7 +40,11 @@ import Foundation
 
 @MainActor final class PauseVideoDuringVoice {
     static let preference = "pauseVideoDuringVoice"
+    static let reductionPreference = "reduceMacAudioDuringVoice"
+    let monitor = VideoSpeechMonitor()
     private let worker = VideoSpeechWorker()
+    private var evidence = VideoSpeechDecision()
+    private var reduce = true
     private lazy var turn = VideoSpeechTurn(NotificationReplyVideoHold(requireBoundPlayer: true))
     private var call: String?
     private var generation = UUID()
@@ -47,19 +53,38 @@ import Foundation
         didSet { if oldValue != speaking { onSpeech?(speaking) } }
     }
 
-    func follow(_ current: String?) {
-        guard call != current else { return }
+    func follow(_ current: String?, reduce: Bool = true) {
+        guard call != current || self.reduce != reduce else { return }
         if call != nil {
             turn.finish()
             speaking = false
         }
         generation = UUID()
         call = current
-        worker.setActive(current != nil)
+        self.reduce = reduce
+        evidence.reset(at: ProcessInfo.processInfo.systemUptime)
+        monitor.reset(running: current != nil, reducing: reduce)
+        turn.onResult = { [weak self] result in self?.monitor.bridgeResult(result) }
+        worker.setActive(current != nil, reducing: reduce)
+    }
+
+    func word(at time: Double) {
+        guard call != nil else { return }
+        evidence.heardWord(at: time)
+    }
+
+    func manualControl() {
+        guard call != nil else { return }
+        generation = UUID()
+        evidence.reset(at: ProcessInfo.processInfo.systemUptime, manualControl: true)
+        turn.finish()
+        speaking = false
+        monitor.manualControl()
     }
 
     func receive(_ frame: AVAudioPCMBuffer, at time: Double, gap: Bool) {
         guard call != nil else { return }
+        if gap { evidence.reset(at: time); monitor.unavailable() }
         let token = generation
         worker.process(frame, time: time, gap: gap) { [weak self] decision in
             guard let self, self.generation == token, self.call != nil,
@@ -67,11 +92,20 @@ import Foundation
             guard let decision else {
                 // No inferred silence or Play from missing audio. An unrenewed
                 // bridge lease expires without starting any video. — GPT-6.3 Astra
+                self.evidence.reset(at: time)
                 self.speaking = false
+                self.monitor.unavailable()
                 return
             }
-            self.speaking = decision
-            self.turn.observe(speaking: decision, now: time)
+            let reason = self.evidence.observe(speaking: decision.speaking, local: decision.local,
+                                               levels: decision.levels, at: time)
+            self.speaking = self.evidence.active
+            self.monitor.observe(levels: decision.levels, reason: reason, at: time)
+            // A missing frame is not a release. Wait for the detector's
+            // measured endpoint before letting the bridge resume its own clip.
+            if self.speaking || !decision.speaking {
+                self.turn.observe(speaking: self.speaking, now: time)
+            }
         }
     }
 }
@@ -80,6 +114,12 @@ import Foundation
 // and disposal are serial, off the capture and UI threads. — GPT-6.3 Astra
 private final class VideoSpeechWorker: @unchecked Sendable {
     private let queue = DispatchQueue(label: "voice.video.audio", qos: .userInitiated)
+    struct Observation: Sendable {
+        let levels: VideoSpeechLevels
+        let speaking: Bool
+        let local: Bool
+    }
+    private var reducing = true
     private var tap: VideoSpeechTap?
     private var mic = [Float]()
     private var band = VideoSpeechBand()
@@ -87,12 +127,13 @@ private final class VideoSpeechWorker: @unchecked Sendable {
     private var last = 0.0
     private var rate = 0.0
 
-    func setActive(_ active: Bool) {
+    func setActive(_ active: Bool, reducing: Bool) {
         queue.async { [self] in
             tap = nil
             detector = VideoSpeechDetector()
             reset()
-            guard active else { return }
+            self.reducing = reducing
+            guard active, reducing else { return }
             let input = VideoSpeechTap()
             if input.start() { tap = input }
             else { Diagnostics.shared.record("voice.video.reference_unavailable") }
@@ -104,12 +145,13 @@ private final class VideoSpeechWorker: @unchecked Sendable {
         band = VideoSpeechBand()
         last = 0
     }
-    func process(_ buffer: AVAudioPCMBuffer, time: Double, gap: Bool, result: @escaping @MainActor (Bool?) -> Void) {
+    func process(_ buffer: AVAudioPCMBuffer, time: Double, gap: Bool, result: @escaping @MainActor (Observation?) -> Void) {
         queue.async { [self] in
             let hz = buffer.format.sampleRate
+            let reference: (left: [Float], right: [Float])? = reducing ? tap?.reference.snapshot() : ([], [])
             guard let samples = buffer.floatChannelData?[0], (8000...384000).contains(hz),
                   ProcessInfo.processInfo.systemUptime - time < 0.25,
-                  let reference = tap?.reference.snapshot() else {
+                  let reference else {
                 reset()
                 Task { @MainActor in result(nil) }
                 return
@@ -117,12 +159,14 @@ private final class VideoSpeechWorker: @unchecked Sendable {
             if gap || time - last > 0.30 || rate != hz { reset() }
             last = time
             rate = hz
-            var value: Bool?
+            var value: Observation?
             for i in 0..<Int(buffer.frameLength) {
                 guard let v = band.append(samples[i], rate: hz) else { continue }
                 mic.append(v)
                 if mic.count == VideoSpeechDetector.window {
-                    value = detector.observe(mic, left: reference.left, right: reference.right)
+                    let speech = detector.observe(mic, left: reference.left, right: reference.right)
+                    value = Observation(levels: detector.levels, speaking: speech,
+                                        local: detector.nearbyFrame || value?.local == true)
                     mic.removeFirst(VideoSpeechDetector.hop)
                 }
             }

@@ -63,13 +63,19 @@ def reference_table(readme: str, header: str) -> str:
     body = "\n".join("<tr>" + "".join(f"<td>{inline_markdown(cell)}</td>" for cell in row) + "</tr>" for row in rows[2:])
     return f'<div class="reference-scroll"><table class="reference-table"><thead><tr>{heading}</tr></thead><tbody>\n{body}\n</tbody></table></div>'
 
-def reference_tagline(readme: str) -> str:
+def slogan(readme: str) -> str:
     """README owns Ethan's requested tagline; the website is a derived copy. — GPT-6.1 Sol"""
     matches = re.findall(r"<!-- tagline:start -->\n([^\n]+)\n<!-- tagline:end -->", readme)
     if (readme.count("<!-- tagline:start -->") != 1 or readme.count("<!-- tagline:end -->") != 1
             or len(matches) != 1 or not matches[0].strip()):
         raise ValueError("Expected one nonempty single-line README tagline")
-    return f'<p class="tagline">{html.escape(matches[0].strip())}</p>'
+    return matches[0].strip()
+
+
+def reference_tagline(readme: str) -> str:
+    # The slogan is the headline. Keep the accent on its final word. — GPT-6.3 Astra
+    start, space, end = slogan(readme).rpartition(" ")
+    return f'<h1 id="title">{html.escape(start)}{space}<span class="phrase">{html.escape(end)}</span></h1>'
 
 def artwork_revision(root: Path) -> str:
     # Pages deploys on docs changes. Keep the generated CSS tied to the app's
@@ -77,6 +83,8 @@ def artwork_revision(root: Path) -> str:
     digest = hashlib.sha256()
     for path in ("Sources/HChatAppearance.swift", "Sources/LavaMargin.swift", "Sources/InputAudioLevel.swift", "scripts/render-site-image.swift", "Resources/AppIcon.svg"):
         digest.update((root / path).read_bytes())
+    digest.update((root / "docs/hey-computer.otf").read_bytes())
+    digest.update(slogan((root / "README.md").read_text()).encode())
     return f"/* Native artwork: {digest.hexdigest()} */"
 
 
@@ -87,6 +95,7 @@ def main() -> None:
     parser.add_argument("--check", action="store_true", help="Check references and assets without writing files")
     args = parser.parse_args()
     icon_source = root / "Resources/AppIcon.svg"
+    readme = (root / "README.md").read_text()
     if not args.check:
         shutil.copyfile(icon_source, docs / "icon.svg")
         with tempfile.TemporaryDirectory(prefix="hellochat-site-") as temp:
@@ -99,12 +108,11 @@ def main() -> None:
                             str(root / "Sources/HChatAppearance.swift"),
                             str(root / "Sources/LavaMargin.swift"), str(root / "Sources/InputAudioLevel.swift"),
                             str(root / "scripts/render-site-image.swift"), "-o", str(render)], check=True)
-            subprocess.run([str(render), str(icon), str(docs)], check=True)
+            subprocess.run([str(render), str(docs), slogan(readme)], check=True)
     stale: list[str] = []
     if (docs / "icon.svg").read_bytes() != icon_source.read_bytes():
         stale.append("icon.svg")
     references = {"commands": "| Say | What happens |", "settings": "| Section | Contents |"}
-    readme = (root / "README.md").read_text()
     pattern = re.compile(r'(?P<base>(?:https://ethansk\.github\.io)?(?:/hey-computer/|\./))(?P<asset>[A-Za-z0-9_.-]+)\?v=[A-Za-z0-9]+')
     # Resolve the wave images before hashing CSS and then resolve page references.
     # This also catches a stale sharing image URL on either social surface.

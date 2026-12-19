@@ -1,5 +1,9 @@
 # Hey Computer engineering notes
 
+## 19 December 2026 — Separating speech from delayed playback
+
+A nearby voiced sound alone can be delayed dialogue from the Mac. A transcript word alone can be that same dialogue. Keep the computer reference long enough for delayed outputs and pair nearby residual speech with a fresh word on the capture clock. Test the whole path, including the bundled recogniser and very short interruptions. The acoustic detector alone overstates how many short words will pause a video. Distinguish detector activity from a confirmed browser pause in diagnostics.
+
 ## 19 December 2026 — Keep Voice failures with their command
 
 After a refused End, check both Last command and the Home warning. Test errors before the final shortcut check separately from uncertain delivery after it. The input counters include software-generated key events, so a change alone cannot identify who typed or clicked.

@@ -1,4 +1,4 @@
-/* Native artwork: 3838165007e932a1bf3b6b68c57a94e26d7d7732621b5a4116ea7458b2ce10cf */
+/* Native artwork: 8d29da71299deb4e1d78a7f72eea6fd219aaaee335c93afc4d1a9d136c4fd19a */
 /* The native app draws the voice and echo images, including their blue ink gradient. */
 /* One small, first-party cut for names and headlines. UI and reference
    text keep the system face. Its source and checks live in type/. — GPT-6.3 Astra */
@@ -109,10 +109,10 @@ kbd {
   gap: 16px;
 }
 .brand {
-  display: inline-flex;
+  display: inline-block;
   flex: none;
-  align-items: center;
-  gap: 10px;
+  /* The display face draws the icon’s H. Use its ink without a second tile. */
+  color: var(--cobalt);
   font: 900 clamp(1.25rem, 2.1vw, 1.55rem)/1.1 var(--display);
   letter-spacing: -0.012em;
   white-space: nowrap;
@@ -126,7 +126,7 @@ kbd {
 .hero-head {
   display: grid;
   grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
-  grid-template-areas: "tag wave" "title wave" "lead wave" "actions wave";
+  grid-template-areas: "title wave" "lead wave" "actions wave";
   align-items: center;
   max-width: var(--measure);
   margin: 0 auto;
@@ -140,17 +140,11 @@ kbd {
   max-width: calc(100% + var(--gutter));
   pointer-events: none;
 }
-.tagline {
-  grid-area: tag;
-  margin: 0;
-  font: 650 1.125rem/1.3 var(--body);
-  letter-spacing: -0.015em;
-  color: var(--deep);
-}
 .hero-head h1 {
   grid-area: title;
+  color: var(--deep);
   margin: 0;
-  font: 900 clamp(3.75rem, 7.3vw, 5.9rem)/0.99 var(--display);
+  font: 900 clamp(2.55rem, 7.5vw, 5.85rem)/0.99 var(--display);
   letter-spacing: -0.018em;
   text-wrap: balance;
 }
@@ -164,8 +158,8 @@ kbd {
 }
 @supports (background-clip: text) {
   @media screen and (forced-colors: none) {
-    .hero-head .phrase {
-      background: linear-gradient(to bottom, #5272ff 6%, var(--cobalt) 52%, var(--deep) 94%);
+    .brand, .hero-head .phrase {
+      background: linear-gradient(to bottom, #5a78ff 8%, var(--cobalt) 55%, var(--deep) 94%);
       background-clip: text;
       padding-bottom: .11em;
       margin-bottom: -.11em;
@@ -386,7 +380,7 @@ kbd {
 .section {
   max-width: var(--measure);
   margin: 0 auto;
-  padding: clamp(64px, 9vw, 120px) var(--gutter) 0;
+  padding: clamp(48px, 6vw, 82px) var(--gutter) 0;
 }
 .section-head {
   display: grid;
@@ -558,7 +552,7 @@ kbd {
 /* ---------------------------------------------------------------- responsive */
 @media (max-width: 1120px) {
   #setup, #privacy, #help { background-size: 85px auto; background-position-y: 20px; }
-  .hero-head { grid-template-areas: "tag wave" "title wave" "lead wave" "actions actions"; }
+  .hero-head { grid-template-areas: "title wave" "lead wave" "actions actions"; }
 }
 @media (max-width: 980px) {
   .hero-head { gap: 16px; }
@@ -574,13 +568,12 @@ kbd {
 }
 @media (max-width: 740px) {
   .hero-head {
-    grid-template-columns: minmax(0, 1fr) 42%;
-    grid-template-areas: "tag wave" "title title" "lead lead" "actions actions";
+    grid-template-columns: minmax(0, 1fr) 26%;
+    grid-template-areas: "title wave" "lead lead" "actions actions";
     padding-block: 18px 34px;
   }
   .hero-wave { width: 100%; max-width: 170px; justify-self: end; }
-  .hero-head h1 { font-size: clamp(2.75rem, 14.4vw, 4.5rem); }
-  .tagline { font-size: 1rem; }
+  .hero-head h1 { font-size: clamp(1.875rem, 10.6vw, 4.5rem); }
   .actions { gap: 8px; }
   .button { padding-inline: 0.85em; font-size: 0.9375rem; }
 }

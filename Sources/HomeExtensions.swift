@@ -159,13 +159,50 @@ struct ExtensionLabel: View {
 
 // Ethan wants each extension open by default. Keep disclosure independent
 // of enablement and never collapse a sibling above the clicked header. — GPT-6.3 Astra
+// “Collapse All” only changes the view. Each actual group, including
+// Custom commands, has one entry here regardless of its enablement.
+@Observable final class CommandGroupVisibility {
+    private var hidden: Set<String> = []
+    private static let ids = Set(CommandSection.choices.map(\.id))
+    var allHidden: Bool { hidden == Self.ids }
+    var action: String { allHidden ? "Expand All" : "Collapse All" }
+    func toggleAll() { hidden = allHidden ? [] : Self.ids }
+    func shows(_ section: CommandSection) -> Bool { !hidden.contains(section.id) }
+    func set(_ expanded: Bool, for section: CommandSection) {
+        if expanded { hidden.remove(section.id) }
+        else { hidden.insert(section.id) }
+    }
+}
+
+struct CommandsHeading: View {
+    let groups: CommandGroupVisibility
+    var body: some View {
+        HStack {
+            HChatSectionTitle(title: "Commands", symbol: "desktopcomputer")
+            Spacer()
+            Button(groups.action, systemImage: groups.allHidden ? "chevron.down" : "chevron.up",
+                   action: groups.toggleAll)
+                .textCase(nil).buttonStyle(.borderless).accessibilityIdentifier("allCommandGroups")
+                .help(groups.allHidden ? "Show every command group." : "Hide all the command rows. The commands stay available.")
+        }
+    }
+}
+
 struct ExtensionGroup<Label: View, Controls: View, Content: View>: View {
     let section: CommandSection
     @Environment(\.customCommandContext) private var custom
     @ViewBuilder let label: () -> Label
     @ViewBuilder let controls: () -> Controls
     @ViewBuilder let content: () -> Content
-    @State private var expanded = true
+    @Environment(CommandGroupVisibility.self) private var groups: CommandGroupVisibility?
+    @State private var standalone = true
+    private var expanded: Bool {
+        get { groups?.shows(section) ?? standalone }
+        nonmutating set {
+            if let groups { groups.set(newValue, for: section) }
+            else { standalone = newValue }
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -220,21 +257,31 @@ struct ExtensionGroup<Label: View, Controls: View, Content: View>: View {
     }
 }
 
-private struct VideoSpeechSetting: View {
+struct VideoSpeechSetting: View {
     @ObservedObject var model: GateModel
     let disabled: Bool
-
+    var showReduction = false
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 7) {
             Toggle("Pause video during voice", isOn: $model.pauseVideoDuringVoice)
                 .toggleStyle(.checkbox)
-                .disabled(disabled)
+                .disabled(disabled && !model.pauseVideoDuringVoice)
                 .accessibilityIdentifier("pauseVideoDuringVoice")
-                .help(disabled ? "Turn on a video command first." : "During a Voice call, pause video when you speak and resume when you stop.")
-            Text("During a Codex Voice call, pause the video when you speak and resume when you stop. Hey Computer compares the command microphone with Mac audio locally. Other nearby voices can also trigger it.")
+                .help(disabled ? "Turn on a video command first." : "Pause a Chrome video during speech in a Codex Voice call.")
+            Text(disabled ? "Turn on a video command in Agent Flow Bridge to use this." :
+                 "During a Voice call, nearby speech can pause the video. It resumes after a short silence.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if model.nearbyVoiceDetected {
-                Label("Voice detected", systemImage: "waveform").font(.caption)
+            if showReduction { VideoReductionSetting(model: model) }
+            HStack {
+                Button("View audio graph", systemImage: "chart.xyaxis.line") {
+                    openWindow(id: VideoSpeechMonitor.windowID)
+                }
+                .accessibilityIdentifier("videoSpeechGraph")
+                .help("Compare the microphone level before and after reducing Mac audio. See when speech pauses a video.")
+                if model.nearbyVoiceDetected {
+                    Label("Voice detected", systemImage: "waveform").font(.caption)
+                }
             }
         }
     }

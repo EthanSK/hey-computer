@@ -2054,12 +2054,22 @@ extension GateModel {
             updateVideoSpeech()
         }
     }
+    @Published var reduceMacAudioDuringVoice = UserDefaults.standard.object(forKey: PauseVideoDuringVoice.reductionPreference) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(reduceMacAudioDuringVoice, forKey: PauseVideoDuringVoice.reductionPreference)
+            updateVideoSpeech()
+        }
+    }
+    var videoMonitor: VideoSpeechMonitor { videoSpeech.monitor }
+    var hasVideoCommand: Bool { HomeIntegration.video.commands.contains(where: commandAvailability.isEnabled) }
     private func updateVideoSpeech() {
-        let active = pauseVideoDuringVoice && enabled && !quitting && HomeIntegration.video.commands.contains(where: commandAvailability.isEnabled)
+        let active = pauseVideoDuringVoice && enabled && !quitting && hasVideoCommand
         let call = active ? videoSpeechCall : nil
-        videoSpeech.follow(call)
+        videoSpeech.follow(call, reduce: reduceMacAudioDuringVoice)
         listener.onLiveMicrophone = nil
+        listener.onLiveWord = nil
         if call != nil {
+            listener.onLiveWord = { [weak self] in self?.videoSpeech.word(at: $0) }
             listener.onLiveMicrophone = { [weak self] in self?.videoSpeech.receive($0, at: $1, gap: $2) }
         }
     }
@@ -4030,6 +4040,9 @@ extension GateModel {
             guard let self, !self.quitting else { return }
             self.lastEvent = outcome.summary(for: command)
             self.videoCommandStatus = outcome.summary(for: command)
+            if (command == .play || command == .pause) && outcome.confirms(command) {
+                self.videoSpeech.manualControl()
+            }
             if requested.slot.isRewind {
                 guard case .rewound(let moved) = outcome else { return }
                 self.showRewind(RewindPulse.message(for: moved))

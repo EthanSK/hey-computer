@@ -17,7 +17,7 @@ FEATURES = {
         ("Get Node.js", "https://nodejs.org/en/download"), []),
     "agent-flow": (
         "Agent Flow", "Dictate without reaching for the record button.",
-        "Start a thought out loud. Finish it with your voice or the mouse.",
+        "Start and stop dictation, or send it to a Codex chat.",
         "Start and Stop control the same Agent Flow recording. Starting twice leaves a recording alone. Stopping when idle won’t start one.",
         ["Install and open Agent Flow on this Mac. Enable dictation in the app.",
          "In Hey Computer, open Commands on Home. Under Agent Flow, choose which commands to use. Start and Stop control dictation. Send Agent Flow records a message for Codex.",
@@ -27,17 +27,17 @@ FEATURES = {
         [("Start Agent Flow","Recording","Agent Flow is listening for dictation."),("Stop Agent Flow","Stopped","The same dictation session has ended.")]),
     "agent-flow-bridge": (
         "Agent Flow Bridge", "Go straight back to the good bit.",
-        "Pause a Chrome video, rewind a line or change its volume from across the room.",
-        "Agent Flow Bridge connects Hey Computer to supported Chrome players. You can also set the current tab’s zoom. The video controls work independently of Agent Flow dictation.",
+        "Pause or rewind video with the Mac app and Chrome extension.",
+        "Agent Flow Bridge connects Hey Computer to supported Chrome players. You can also set the current tab’s zoom. The video controls work independently of Agent Flow dictation. During Codex Voice, you can pause the video automatically when you speak.",
         ["Follow the Bridge installer instructions for the Mac app and its Chrome extension.",
-         "Open the extension in the Chrome profile you use for video. Check the Bridge connection, then enable its commands in Hey Computer’s Home extensions.",
+         "Open the extension in the Chrome profile you use for video. Check the Bridge connection, then enable its commands in Hey Computer under Home → Commands → Agent Flow Bridge.",
          "Play a supported video. Try “Pause video” or “Rewind video twenty”. To enlarge the page, try “Set zoom 150”."],
-        "Player controls vary by site. YouTube volume changes the player’s own level. Chrome may share a zoom setting across pages on the same site.",
+        "Player controls vary by site. For automatic pauses, check Pause video during voice under More Settings. View audio graph shows what the mic hears before and after filtering Mac sound. Other nearby voices can also count. YouTube volume changes the player’s own level. Chrome may share a zoom setting across pages on the same site.",
         ("Install Agent Flow Bridge","https://github.com/EthanSK/AgentFlow/tree/main/companions/youtube-bridge#install"),
         [("Pause video","01:42","The Chrome player pauses here."),("Rewind video twenty","01:22","The playhead moves back 20 seconds."),("Set zoom 150","150%","The current site is enlarged.")]),
     "codex-voice": (
         "Codex Voice", "A conversation, one phrase away.",
-        "Open Voice, bring the call forward or control which side you can hear.",
+        "Start a Codex Voice call, mute your mic or silence spoken replies.",
         "Choose the exact phrase that opens your call. During a conversation, control the microphone and spoken replies separately or address both together.",
         ["Install Codex for Mac and make sure Voice works there. Set up Hey Computer’s microphone and shortcut permissions.",
          "Enable Codex Voice in Commands on Home. Check the Start and End phrases and the shortcuts shown in Hey Computer.",
@@ -46,7 +46,7 @@ FEATURES = {
         INSTALL, [("Show Voice","Call in view","Return to the Voice conversation."),("Mute mic","Microphone","Send the microphone shortcut only."),("Mute Chat","Both sides","Send the microphone and sound shortcuts once each.")]),
     "codex-model-bar": (
         "Codex Model Bar", "Set the pace of a conversation.",
-        "Ask for a different response speed while you’re in Voice.",
+        "Change your Codex Voice chat’s speed or set preferences for new calls.",
         "The Set speed command uses Codex Model Bar to change the current Voice chat’s speed. It keeps the model and reasoning effort you chose.",
         ["Install and open Codex Model Bar build 62 or later. Follow its permission prompts.",
          "Enable Codex Model Bar under Commands on Home. Use the gear beside Set speed to check your phrases.",
@@ -56,12 +56,12 @@ FEATURES = {
         [("Set speed Standard","Standard","Keep your model and reasoning effort."),("Set speed Fast","Fast","Request a faster response on this chat."),("Set speed Ultrafast","Ultrafast","Only available on supported models.")]),
     "spotify": (
         "Spotify", "Keep the music under your voice.",
-        "Soften a track for a conversation without turning down your whole Mac.",
+        "Turn down the Spotify desktop app without changing the volume on your Mac.",
         "Give Spotify an exact level or adjust it a little. Automatic lowering during Voice has its own limit, so an ordinary volume command won’t rewrite it.",
         ["Open the Spotify desktop app on this Mac. Start the music you want to adjust.",
          "Turn on Spotify under Commands on Home. Allow Hey Computer to control Spotify if macOS asks.",
          "Try “Spotify volume forty”. For automatic lowering, choose your maximum Spotify volume during Voice in Settings."],
-        "These commands adjust Spotify itself. Play music and Pause music use the Mac’s media key, which can control another player.",
+        "These commands adjust Spotify itself. Playback commands can also affect other players through the Mac’s media key.",
         INSTALL, [("Spotify volume forty","40%","Only the Spotify player changes."),("Spotify volume plus ten","50%","Add ten percentage points."),("Spotify volume minus ten","40%","Return to the first level.")]),
     "speaker-destinations": (
         "Speaker destinations", "Take your sound with you.",
@@ -74,11 +74,11 @@ FEATURES = {
         INSTALL, [("Switch audio Kitchen","Kitchen","Music moves to a saved output."),("Switch audio Previous","Desk","Return to the previous destination.")]),
     "notification-replies": (
         "Notification replies", "Answer the chat you heard.",
-        "Reply out loud, open the original conversation or quiet a spoken notification.",
+        "Answer a compatible Codex notification out loud or open the original chat.",
         "When a compatible notification arrives, Hey Computer keeps the reply tied to the conversation that sent it. A floating panel shows what you’re replying to.",
         ["Connect a compatible Codex notification speaker and reply client. Ordinary macOS notifications don’t provide a reply session.",
          "Open Commands on Home and enable Notification replies. Check listening and the notification settings.",
-         "When the panel offers Reply, say “Reply”, dictate, then say “End reply” to submit. Use “Cancel reply” to discard a draft."],
+         "When the panel offers Reply, say “Reply”, dictate, then say “Send reply” or “End reply” to submit. Use “Cancel reply” to discard a draft."],
         "During a Voice call, spoken reply capture is unavailable. With supported notifications, Shut up stops that announcement and closes the panel without sending anything.",
         ("Read the client requirements","https://github.com/EthanSK/hey-computer/blob/main/docs/notification-replies.md"),
         [("Reply","Listening","The draft belongs to the original chat."),("Cancel reply","Discarded","No reply is sent."),("Open chat","Original chat","Open the conversation that notified you.")]),
@@ -141,8 +141,8 @@ def home(docs):
         links.append(f'<a href="./{slug}.html">{icon(slug)}<h3>{name}</h3><p>{escape(desc)}</p><span>Explore {name} →</span></a>')
     name,title,desc,*_=FEATURES['lights-action']
     return f"""<section id="extensions" class="extensions" aria-labelledby="extensions-title">
-    <div class="ex-top"><div><p class="eyebrow">Apps</p><h2 id="extensions-title">Beyond the call.</h2></div>
-    <p>From the music on your Mac to the lights in the room. Choose what to turn on under Commands on Home.</p></div>
+    <div class="ex-top"><h2 id="extensions-title">Integrations</h2>
+    <p>Try the examples below, then open Commands on Home to choose which apps to control.</p></div>
     <div class="light-feature">
       <div class="feature-copy"><p class="eyebrow">{icon('lights-action')} {name} · Philips Hue</p>
       <h3>{title}</h3><p>{desc}</p><a class="button" href="./lights-action.html">Meet Lights Action →</a></div>
@@ -187,8 +187,8 @@ def page(docs,slug,feature,next_slug):
 <link rel="stylesheet" href="{asset(docs,'extensions.css')}">
 <script type="module" src="{asset(docs,script)}"></script></head>
 <body class="extension-page ex-{slug}"><a class="skip-link" href="#main">Skip to content</a>
-<header class="topbar"><a class="brand" href="./"><img src="{asset(docs,'icon.svg')}" width="30" height="30" alt="">Hey Computer</a>
-<nav aria-label="Navigation"><a href="./#extensions">Apps</a><a href="#setup">Setup ↓</a></nav></header>
+<header class="topbar"><a class="brand" href="./">Hey Computer</a>
+<nav aria-label="Navigation"><a href="./#extensions">Integrations</a><a href="#setup">Setup ↓</a></nav></header>
 <main id="main"><section class="feature-hero">
 <div class="feature-copy"><p class="eyebrow">{icon(slug)} {name} · {tag}</p>
 <h1>{escape(title)}</h1><p>{escape(desc)}</p>
@@ -196,11 +196,11 @@ def page(docs,slug,feature,next_slug):
 {interactive}</section>
 <section class="ex-story"><p class="eyebrow">How it works</p><h2>{escape(about)}</h2></section>
 <section id="setup" class="ex-setup"><div><h2>Set up {name}</h2>
-<p>Start with the <a href="./#setup">Mac setup guide</a>. Open Commands on Home to find each app’s commands and settings. If it’s missing, check for a Hey Computer update. Some extensions need a newer version than the current download.</p>
+<p>Start with the <a href="./#setup">Mac setup guide</a>. In Hey Computer, open Home → Commands to find the settings for {name}.</p>
 <a href="{url}" class="button">{link} ↗</a>{companion}</div>
 <div><ol>{''.join(f'<li>{escape(step)}</li>' for step in steps)}</ol>
 <p class="ex-limit">{escape(limit)}</p></div></section>
-</main><footer class="next-extension"><a href="./#extensions">← All extensions</a>
+</main><footer class="next-extension"><a href="./#extensions">← All integrations</a>
 <a href="./{next_slug}.html">{FEATURES[next_slug][0]} →</a></footer></body></html>
 """
 

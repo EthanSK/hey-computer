@@ -3,7 +3,7 @@
 # Hey Computer
 
 <!-- tagline:start -->
-Hands-free AGI.
+Hands-free control
 <!-- tagline:end -->
 
 Say **Hello Chat** to start Codex Voice, and **Bye Chat** to end it.
@@ -245,11 +245,13 @@ Use a command’s gear to edit its phrases. The coloured dot sets the flash you 
 
 ### Pause video during voice
 
-**Pause video during voice** is on by default. You can turn it off in **Home → Commands → Agent Flow Bridge**. Hey Computer remembers your choice. Keep listening and the bridge’s automatic pause control on. You need a bridge that supports keeping a pause tied to the original player and clip.
+**Pause video during voice** starts on. Turn it off in **More Settings → Video during Voice** or **Home → Commands → Agent Flow Bridge**. Both controls remember the same choice. Enable a video command and the bridge’s automatic pause control. The bridge needs to support keeping a pause tied to the original player and clip.
 
-During an active Codex Voice call, Hey Computer compares the command microphone with Mac playback. **Voice detected** means nearby speech was heard. A playing Chrome video pauses when you speak and resumes after about a second of quiet. Taking over playback or changing clips cancels the automatic resume. This feature leaves Spotify alone.
+During an unmuted Codex Voice call with listening on, automatic pausing needs nearby speech and a fresh word from the local recogniser. **Reduce Mac audio** starts on. Hey Computer compares both channels of Mac playback with the command microphone, looking back about three seconds to allow for delayed speakers. The comparison needs to hear Mac playback before the first pause. Turning off reduction skips that comparison. It leaves spoken commands, the call audio and your speaker volume alone.
 
-Other people in the room can trigger it. Brief words, quiet speech or a change in the room echo can cause missed or unwanted pauses. The Mac needs to hear playback through the audio tap before the first pause.
+**View audio graph** shows ten seconds of microphone levels. The blue line shows what remains after filtering. The percentage estimates the drop in level over the last second. Shading marks recognised speech. A pause mark appears when the browser confirms a pause. After about a second of quiet, Hey Computer can resume that same video. Taking over playback or changing clips cancels the automatic resume.
+
+Hey Computer doesn’t identify the speaker. Other nearby voices can count. Very short words can be missed. A changing echo or audio outside the comparison window can still cause unwanted pauses.
 
 ### Lights Action
 
@@ -432,7 +434,7 @@ All four Core ML choices run with `cpuAndNeuralEngine`, so GPU is excluded. Befo
 - **Codex controls and call monitoring**: Hey Computer reads Codex's shortcuts in `~/.codex/keybindings.json` and fills missing Voice control bindings, preserving custom choices. It inspects native call controls for commands and observes call changes and saved call-start/end metadata for exact command-receipt ownership, including when optional sound effects and Spotify control are off. This supports the End cue when a call closes directly in Codex. It does not read conversation text or subscribe to a private server. Optional sound and Spotify settings do not disable the call-identity checks used by command receipts. Startup speech is handed to the local Voice skill through the private file above; Hey Computer does not navigate to a chat or submit a message. Start uses the global native shortcut without first activating Codex. The conversation, its audio, network connection and sign-in all belong to Codex.
 - **Optional Spotify volume control**: when enabled, native window/control notifications trigger read-only call checks in the background. A confirmed muted microphone or silenced Voice output restores the saved pre-reduction Spotify level; the conversation limit returns only when both controls are clear. Hey Computer's corresponding commands use the same volume owner. Manual volume changes take precedence. Hey Computer also reads only saved call-start/end metadata from Codex's local timeline. Its private `SpotifyVolume/restore.json` receipt stores the original/applied volume, both mute reasons and an opaque call identifier. This volume feature does not read tracks or library contents.
 - **Play video's previous music state**: the default-on command option requires Agent Flow's matching music-history capability. The bridge identifies the exact video and its earlier music choice. Hey Computer reads the running Spotify process, its launch time, current track identifier and playing state in memory, then pauses that same source once if required. Track identifiers are never saved or logged; no library contents are read. Music can play while the video is paused without replacing what played alongside that video before. A replaced source, expired reply or missing history leaves music alone; a newer music change during the requested Play supersedes its pending pause. This option never starts an old track. It uses the existing macOS Spotify Automation permission.
-- **Pause video during voice** uses a private, unmuted Mac audio tap only while enabled and listening during a call. macOS may request system audio recording access. Hey Computer compares short samples in memory. This feature saves no audio, sends no audio to the browser and creates no voice profile.
+- **Reduce Mac audio** uses a private, unmuted Mac audio tap only while automatic video pausing is enabled and listening during an unmuted call. macOS may request system audio recording access. Hey Computer compares short samples in memory. This feature saves no audio, sends no audio to the browser and creates no voice profile.
 - **Voice Clarity** (currently hidden and disabled, including saved On values): when explicitly made available, during a confirmed Voice chat, equalizes Codex's audio-service helper through a private Core Audio process tap and plays it to the same output. With **Only during music playback** on, it also checks Spotify's player state and volume, or measures other audio on that output through a separate unmuted tap excluding the verified Codex helper and Hey Computer. The other audio is not replayed; only recent nonzero-level evidence is retained in memory. No audio is saved, logged or uploaded; logs record only timings, formats, device transport and outcomes. The Spotify check uses its Automation permission and reads no track details. macOS may ask for system audio recording permission when a call first qualifies.
 - **Optional notification replies**: separately reads the specified chat's saved message boundary and open-question state, then sends the completed spoken reply only to that chat. Private status files contain no speech text. The existing transcript-saving choice still applies. This feature requires the shared notification-speech integration and is off by default for new installations.
 

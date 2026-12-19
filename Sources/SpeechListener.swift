@@ -6,6 +6,7 @@ import CoreAudio
 @MainActor final class SpeechListener {
     var onText: ((String, [(word: String, start: Double, end: Double)]) -> Void)?
     var onLevel: ((InputAudioLevel) -> Void)?
+    var onLiveWord: ((Double) -> Void)?
     var onLiveMicrophone: ((AVAudioPCMBuffer, Double, Bool) -> Void)?
     var onError: ((Error) -> Void)?
     var onSession: (() -> Void)?
@@ -555,6 +556,7 @@ import CoreAudio
             var continuity = SpeechContinuity()
             let freshness = SpeechFrameFreshness(liveSampleRate: liveSampleRate)
             var timing = SpeechTimingTracker()
+            var videoWords = VideoSpeechWords()
             var frames = 0, textUpdates = 0, gaps = 0
             var modelAudioTime = 0.0
             var queueMax = 0.0, processMax = 0.0, processTotal = 0.0, audioTotal = 0.0
@@ -619,6 +621,7 @@ import CoreAudio
                         }
                         self.completeDiscontinuity(missingBuffers: gap)
                         timing = SpeechTimingTracker()
+                        videoWords = VideoSpeechWords()
                         if gap { self.onReplyInterruption?("recognition-audio-gap") }
                         self.diagnostics?.record(boundaryReset ? "speech.context.discarded" : "speech.recovered", numbers: ["ms": (Diagnostics.now - resetting) * 1000])
                         if gap {
@@ -694,6 +697,7 @@ import CoreAudio
                         self.recognitionBoundary(continuablePause: result.lostAudio ? nil : result.continuablePause,
                                                  continuousRollover: !result.lostAudio && result.continuousRollover, lostAudio: result.lostAudio)
                         timing = SpeechTimingTracker()
+                        videoWords = VideoSpeechWords()
 
                     }
                     if result.lostAudio { self.onReplyInterruption?("recognition-audio-gap") }
@@ -759,7 +763,11 @@ import CoreAudio
                     }
                     if let text = result.text, !publishedNativeFinal {
                         textUpdates += 1
-                        self.deliverCommandText(text, aligned: timing.update(text, at: modelAudioTime, supplied: result.wordTimings), native: result.wordTimings)
+                        let aligned = timing.update(text, at: modelAudioTime, supplied: result.wordTimings)
+                        if let onWord = self.onLiveWord, frame.audioEnd == nil, !result.lostAudio,
+                           let time = videoWords.observe(aligned, inputTime: result.inputAudioTime ?? modelAudioTime,
+                                                         capturedAt: signalCapturedAt) { onWord(time) }
+                        self.deliverCommandText(text, aligned: aligned, native: result.wordTimings)
                     }
                     if result.utteranceEnded && selectedModel != .appleLocal {
                         self.diagnostics?.record("speech.utterance.ended", info: ["source": "model_eou"])

@@ -6,9 +6,12 @@ import SwiftUI
 @main @MainActor
 enum SiteImages {
     static func main() throws {
-        let iconURL = URL(fileURLWithPath: CommandLine.arguments[1])
-        let directory = URL(fileURLWithPath: CommandLine.arguments[2])
-        guard let icon = NSImage(contentsOf: iconURL) else { fatalError("Missing app icon") }
+        let directory = URL(fileURLWithPath: CommandLine.arguments[1])
+        let font = directory.appendingPathComponent("hey-computer.otf")
+        guard CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil),
+              let name = CTFontManagerCreateFontDescriptorsFromURL(font as CFURL) as? [CTFontDescriptor],
+              let face = name.first, let postscript = CTFontDescriptorCopyAttribute(face, kCTFontNameAttribute) as? String
+        else { fatalError("Missing Hey Computer display font") }
 
         func write(_ name: String, _ view: some View, scale: CGFloat = 1) throws {
             let renderer = ImageRenderer(content: view.environment(\.colorScheme, .light))
@@ -21,22 +24,23 @@ enum SiteImages {
 
         try write("voice.png", VoiceWave().frame(width: 720, height: 352), scale: 2.5)
         try write("echo.png", VoiceWave(shape: .echo).frame(width: 160, height: 62), scale: 3)
-        try write("og.png", card(icon: icon))
+        try write("og.png", card(face: postscript, slogan: CommandLine.arguments[2]))
     }
 
     // Keep the wordmark and the two phrases together inside the square crop.
-    private static func card(icon: NSImage) -> some View {
+    private static func card(face: String, slogan: String) -> some View {
         ZStack {
             LinearGradient(colors: [.white, .white, HChatInk.paper], startPoint: .topLeading, endPoint: .bottomTrailing)
-            VoiceWave().frame(width: 600, height: 366).offset(x: 566, y: -102)
+            VoiceWave().frame(width: 600, height: 366).offset(x: 608, y: -102)
             VoiceWave(shape: .echo).frame(width: 454, height: 248).offset(x: -541, y: 136)
             VStack(spacing: 0) {
-                Image(nsImage: icon).resizable().frame(width: 158, height: 158)
-                Text("Hey Computer").font(.system(size: 78, weight: .bold, design: .rounded))
-                    .tracking(-3).padding(.bottom, 28)
-                Text("Your Mac, hands free.")
-                    .font(.system(size: 35, weight: .semibold)).tracking(-0.6)
-                    .foregroundStyle(HChatInk.deep).padding(.bottom, 29)
+                Text("Hey Computer").font(.custom(face, size: 78))
+                    .tracking(-1).foregroundStyle(LinearGradient(gradient: HChatInk.gradient,
+                        startPoint: .top, endPoint: .bottom))
+                    .lineLimit(1).minimumScaleFactor(0.82).padding(.bottom, 24)
+                Text(slogan)
+                    .font(.custom(face, size: 40)).tracking(-0.6)
+                    .foregroundStyle(HChatInk.midnight).padding(.bottom, 32)
                 Text("Control apps, calls, music and lights\nwith local voice commands.")
                     .font(.system(size: 29, weight: .medium)).foregroundStyle(HChatInk.slate)
             }
