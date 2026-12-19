@@ -667,6 +667,7 @@ struct HelloChatApp: App {
         }
         Window(AppVersion.settingsTitle, id: "settings") {
             SettingsView(model: model, zoom: zoom, updater: updater)
+                .modifier(SettingsPalette())
                 .modifier(HChatHeaderBar(title: AppVersion.settingsTitle))
                 .modifier(SettingsArtwork(motion: model.artwork))
                 .ignoresSafeArea(.container, edges: .top)
@@ -913,7 +914,7 @@ private struct SettingsArtwork: ViewModifier {
     }
 }
 
-private enum ControlHelp {
+enum ControlHelp {
     static let busy = "Wait for the current task to finish."
     static func listening(isOn: Bool) -> String {
         isOn ? "Stop listening for commands. This can also end the current Codex Voice call."
@@ -1003,7 +1004,8 @@ struct MainView: View {
                     }
                 }
                 Section {
-                    Toggle(isOn: Binding(get: { model.listeningToggleOn }, set: { _ in model.toggle() })) {
+                    HStack {
+                        Toggle(isOn: Binding(get: { model.listeningToggleOn }, set: { _ in model.toggle() })) {
                         HStack(spacing: 6) {
                             Text("Listening enabled").fontWeight(.medium)
                             CommandInfoButton(title: "Listening enabled", detail: "When on, Hey Computer listens for the phrases below with the command microphone. Speech is recognized on this Mac.")
@@ -1011,6 +1013,8 @@ struct MainView: View {
                     }.disabled(model.busy && !preparing && !model.enabled)
                         .accessibilityIdentifier("listeningToggle")
                         .help(model.busy && !preparing && !model.enabled ? ControlHelp.busy : ControlHelp.listening(isOn: model.listeningToggleOn))
+                        ListeningSettingsButton(model: model)
+                    }
                     // Preserve Ethan's removal of redundant always-visible status/instruction rows.
                     // Explain only preparation, dock waiting or interrupted capture on Home.
                     if preparing || model.status.hasPrefix("Waiting") || model.status == "Needs attention"
@@ -1100,7 +1104,7 @@ struct MainView: View {
             }))
             .onDisappear { model.videoBridge.setHomeVisible(false) }
             // Presented from the whole Form, not its row, so live layout changes can't dismiss it. — Claude Opus 5.5
-            .sheet(isPresented: $editingMicrophonePriority) { MicrophonePriorityEditor(inputs: model.inputs) }
+            .settingsSheet(isPresented: $editingMicrophonePriority) { MicrophonePriorityEditor(inputs: model.inputs) }
             // A model that isn't downloaded is fetched only after this explicit confirmation.
             .confirmationDialog(Text(speechModelDownload.map { "Download \($0.title)?" } ?? "Download speech model?"),
                                 isPresented: Binding(get: { speechModelDownload != nil }, set: { if !$0 { speechModelDownload = nil } }),
@@ -1127,6 +1131,7 @@ struct MainView: View {
         }
         .frame(minWidth: 380, minHeight: 380)
         .modifier(CommandSettingsHost(model: model, origin: .home))
+        .modifier(SettingsPalette())
         .modifier(HChatHeaderBar(title: AppVersion.windowTitle, settings: openAppSettings))
         .environment(\.hchatMotion, homeRenderingVisible ? model.artwork : nil)
         .ignoresSafeArea(.container, edges: .top)
@@ -1235,6 +1240,7 @@ private struct SpeakerOutputPreviewApp: App {
     var body: some Scene {
         Window("Speaker settings preview", id: "speaker-preview") {
             SpeakerOutputEditor(initial: settings, otherPatterns: []) { settings = $0; return true }
+                .modifier(SettingsPalette())
         }
     }
 }
@@ -1257,7 +1263,8 @@ private struct MicrophonePriorityPreviewApp: App {
             }
             .hchatForm()
             .frame(minWidth: 380, minHeight: 220)
-            .sheet(isPresented: $editing) { MicrophonePriorityEditor(inputs: preview.inputs) }
+            .settingsSheet(isPresented: $editing) { MicrophonePriorityEditor(inputs: preview.inputs) }
+            .modifier(SettingsPalette())
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in preview.discard() }
         }
         .defaultSize(width: 560, height: 360)
@@ -1296,7 +1303,7 @@ private struct MicrophonePriorityPreviewApp: App {
 // One saved editor for speaker command prefixes and destination names. Editing the draft does
 // not reset live recognition until Save, and choosing a device never changes the current route.
 struct SpeakerOutputEditor: View {
-    @Environment(\.dismiss) private var dismiss
+    @DismissSettings private var dismiss
     @State private var draft: SpeakerOutputSettings
     @State private var devices: [String] = []
     @State private var saveError: String?
@@ -1518,7 +1525,7 @@ struct SpeakerOutputEditor: View {
             devices = inventory.1
             loadingDevices = false
         }
-        .sheet(isPresented: Binding(get: { spellingPrefix != nil }, set: { if !$0 { spellingPrefix = nil } })) {
+        .settingsSheet(isPresented: Binding(get: { spellingPrefix != nil }, set: { if !$0 { spellingPrefix = nil } })) {
             if let prefix = spellingPrefix {
                 let key = PhraseList.key(prefix)
                 PhraseDictionaryEditor(slot: nil, phrase: prefix, dictionary: Binding(
@@ -2050,7 +2057,7 @@ struct SpotifyVolumeSettings: View {
 struct CommandPhrasesView: View {
     @ObservedObject var model: GateModel
     let slots: [PhraseSlot]
-    @Environment(\.dismiss) private var dismiss
+    @DismissSettings private var dismiss
     @FocusState private var focus: PhraseFocus?
     @State private var showingAppSpellings = false
     @State private var showingSound = false
@@ -2193,7 +2200,7 @@ struct CommandPhrasesView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingAppSpellings) { AppSpellingsView(model: model) }
+        .settingsSheet(isPresented: $showingAppSpellings) { AppSpellingsView(model: model) }
     }
     private func phraseRows(for slot: PhraseSlot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -2299,7 +2306,7 @@ private struct AppSpellingsView: View {
     // Reads only the app spellings, so the long app list isn't rebuilt on every transcript update.
     let model: GateModel
     @State private var names: AppNameSpellings
-    @Environment(\.dismiss) private var dismiss
+    @DismissSettings private var dismiss
     @State private var apps: [AppCandidate] = []
     @State private var loaded = false
     @State private var selectedID: String? = nil
@@ -2356,8 +2363,8 @@ private struct AppSpellingsView: View {
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-        }.padding(16).frame(minWidth: 570, idealWidth: 600, minHeight: 440, idealHeight: 480)
-        .hchatSheet()
+        }.padding(16).frame(height: 460)
+        .settingsDialog(width: 600)
             .interactiveDismissDisabled(editing)
             .onExitCommand { if editing { editing = false } else { dismiss() } }
             .onReceive(model.$appNameSpellings) { names = $0 }
@@ -2597,7 +2604,7 @@ private struct TriggerPhraseEditor: View, Equatable {
             }
         }
         .padding(12).hchatWell()
-        .sheet(isPresented: $showingDictionary) {
+        .settingsSheet(isPresented: $showingDictionary) {
             PhraseDictionaryEditor(slot: slot, phrase: value, dictionary: Binding(
                 get: { model.phraseDictionaries[slot.spellingKey(for: value)] },
                 set: { model.phraseDictionaries[slot.spellingKey(for: value)] = $0 }),
@@ -2616,7 +2623,7 @@ struct PhraseDictionaryEditor: View {
     let builtIn: [String]
     let similar: Bool
     let validate: ([String]) -> String?
-    @Environment(\.dismiss) private var dismiss
+    @DismissSettings private var dismiss
     @State private var draft = ""
     @State private var error: String?
     @State private var importing = false
@@ -2796,17 +2803,18 @@ struct SettingsView: View {
                     Text(ultrafastResult.message).foregroundStyle(ultrafastResult.failed ? Color.red : Color.secondary)
                         .textSelection(.enabled).accessibilityIdentifier("setVoiceUltrafastResult")
                 }
-                NewVoiceChoices(choices: $model.newVoiceDefaults)
-                VoiceSpeedExplanation()
+            }
+            Section("Integrations", symbol: "puzzlepiece.extension") {
+                VoiceStartupSettingsRow(model: model)
             }
             NotificationReplySettingsSection.live(model: model)
             // Custom commands, including their file and recovery controls, are edited only on Home.
             Section("Automatic Listening", symbol: "mic.fill") {
-                Toggle("Listen automatically when docked", isOn: $model.automaticListening)
-                    .accessibilityIdentifier("automaticListening")
-                    .help("Start listening 2 minutes after power and an external display connect.")
-                Text("Starts listening 2 minutes after connecting power and an external display. Unplug either to stop automatic listening. You can turn listening on yourself at any time.")
-                    .foregroundStyle(.secondary)
+                HStack {
+                    ListeningAutomationToggle(model: model)
+                    ListeningSettingsButton(model: model)
+                }
+                Text(model.listeningRule.condition.label).foregroundStyle(.secondary)
                 DockStatus(dock: model.dock)
             }
             // Home owns phrases, spellings, the microphone and each command's sound. Settings keeps
@@ -3224,7 +3232,7 @@ struct RecommendedSetupStar: View {
 struct MicrophonePriorityEditor: View {
     @ObservedObject var inputs: MicrophoneInputs
     var title = "Command microphone"
-    @Environment(\.dismiss) private var dismiss
+    @DismissSettings private var dismiss
     var body: some View {
         let entries = inputs.priority.entries
         let unlisted = inputs.devices.filter { input in !entries.contains { $0.uid == input.uid } }

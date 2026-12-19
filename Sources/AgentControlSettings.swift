@@ -94,6 +94,27 @@ extension HAgentControl {
             }
             model.newVoiceDefaults = choice
         }
+        write("settings.voiceStartupActions", ["applyDefaults": .bool, "commandID": .text]) { [model] request in
+            let id = request.string("commandID")
+            guard id.isEmpty || model.startupChoices.contains(where: { $0.id == id }) else {
+                throw HControlFailure.invalid("Choose a saved custom command, or clear the startup command.")
+            }
+            model.voiceStartupActions = VoiceStartupActions(applyDefaults: request.arguments["applyDefaults"] as? Bool == true,
+                                                            commandID: id)
+        }
+        // A control client can select only the script already approved in the local editor.
+        write("settings.listeningRule", ["condition": .oneOf(ListeningRule.Condition.allCases.map(\.rawValue)),
+                                         "delaySeconds": .integer(0...600)]) { [model] request in
+            var rule = model.listeningRule
+            guard let condition = ListeningRule.Condition(rawValue: request.string("condition")) else {
+                throw HControlFailure.invalid("Choose a listening condition.")
+            }
+            rule.condition = condition
+            rule.delay = request.integer("delaySeconds")
+            guard model.setListeningRule(rule) else {
+                throw HControlFailure.invalid("Save an executable script in Listening settings first.")
+            }
+        }
         write("settings.soundEffectsVolume", ["value": .number(0...1)]) { [model] request in
             if let value = (request.arguments["value"] as? NSNumber)?.doubleValue { model.soundEffectsVolume = value }
         }
@@ -422,6 +443,11 @@ extension HAgentControl {
             "notificationStopSpeakingSpellings": model.phraseDictionaries[NotificationReplyCore.Commands.stopSpeakingSpellingKey] ?? NotificationReplyCore.Commands.defaultStopSpeakingSpellings,
             "ultrafastForNewVoiceChats": model.newVoiceDefaults.speed == "ultrafast",
             "voiceDefaults": model.newVoiceDefaults.fields,
+            "voiceStartupActions": ["applyDefaults": model.voiceStartupActions.applyDefaults,
+                                    "commandID": model.voiceStartupActions.commandID] as [String: Any],
+            "voiceStartupChoices": model.startupChoices.map { ["id": $0.id, "name": $0.name] },
+            "listeningRule": ["condition": model.listeningRule.condition.rawValue, "delaySeconds": model.listeningRule.delay,
+                              "scriptConfigured": !model.listeningRule.path.isEmpty] as [String: Any],
             "reuseLastCreatedVoiceChat": VoiceChatReuseSettings().enabled,
             "reuseVoiceChatOnlyIfPinned": VoiceChatReuseSettings().pinnedOnly,
             "lastHChatCreatedVoiceChat": VoiceChatReuseSettings().rememberedThread?.uuidString.lowercased() ?? "",

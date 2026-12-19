@@ -50,7 +50,7 @@ struct CustomCommandEditing: ViewModifier {
             edit = Edit(section: section, index: index, commands: snapshot)
         }
         return content.environment(\.customCommandContext, context)
-            .sheet(item: $edit) { draft in
+            .settingsSheet(item: $edit) { draft in
                 let remove: (() throws -> Void)? = draft.index.map { index in
                     { try model.removeCustomCommand(at: index, replacing: draft.commands) }
                 }
@@ -172,7 +172,7 @@ extension CustomScriptPhrases.Command {
 // One command's gear: its phrases first, then the script it runs. Done saves the whole draft and
 // stays off until it can run; Cancel always discards it. — Claude Opus 5.5
 struct CustomCommandEditor: View {
-    @Environment(\.dismiss) private var dismiss
+    @DismissSettings private var dismiss
     @State private var draft: CustomCommandDraft
     @State private var error: String?
     @State private var scriptCheck: CustomScriptCheck?

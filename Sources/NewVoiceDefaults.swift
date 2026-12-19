@@ -101,9 +101,19 @@ struct VoiceDefaultsHandoff {
     private(set) var claimed = false
     private(set) var unconfirmed = false
 
+    // The app has a launch deadline. Speed has its own opportunity at the first
+    // tool turn, which can arrive later. Never reopen native setup or a script.
+    func grantDeadline(at now: Date, openingTurn: Date?) -> Date {
+        guard !claimed, !unconfirmed, remaining == ["speed": target.speed],
+              target.speed != "preserve", let openingTurn, openingTurn <= now,
+              openingTurn >= deadline.addingTimeInterval(-30) else { return deadline }
+        return max(deadline, openingTurn.addingTimeInterval(30))
+    }
+
     mutating func take(for identity: VoicePeerCall, input nowInput: [UInt32], at now: Date,
-                       preferences current: NewVoiceDefaults) -> [String: String]? {
-        guard !claimed, !unconfirmed, identity == call, now < deadline, input == nowInput, preferences == current,
+                       preferences current: NewVoiceDefaults, openingTurn: Date? = nil) -> [String: String]? {
+        guard !claimed, !unconfirmed, identity == call, now < grantDeadline(at: now, openingTurn: openingTurn),
+              input == nowInput, preferences == current,
               let remaining, !remaining.isEmpty else { return nil }
         claimed = true
         return remaining
@@ -128,5 +138,43 @@ extension VoiceDefaultsHandoff {
         // An independently confirmed model and effort leave only the per-chat speed
         // to the startup skill. A nil tier is never evidence of Standard or Fast.
         remaining = target.speed != "preserve" && result.speed?.relayValue != target.speed ? ["speed": target.speed] : [:]
+    }
+}
+
+// Ethan’s extra startup command refers to a saved action. No second copy of its
+// executable or arguments. Editing its target requires selecting it again. — GPT-6.3 Astra
+struct VoiceStartupActions: Equatable, Codable {
+    var applyDefaults = true
+    var commandID = ""
+    static let key = "voiceStartupActions"
+    static func read(_ store: UserDefaults = .standard) -> Self {
+        guard let data = store.data(forKey: key) else { return .init() }
+        return (try? JSONDecoder().decode(Self.self, from: data)) ?? .init(applyDefaults: false)
+    }
+    func save(_ store: UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(self) { store.set(data, forKey: Self.key) }
+    }
+}
+
+// Take the one follow-up only after the original call is still confirmed. A
+// failed/uncertain launch consumes the same grant as a successful one. — GPT-6.3 Astra
+struct VoiceStartupCommand {
+    let launch: UUID
+    let call: VoicePeerCall
+    let generation: UInt64
+    let input: [UInt32]
+    let deadline: Date
+    private(set) var commandID: String
+    init(launch: UUID, call: VoicePeerCall, generation: UInt64, input: [UInt32], deadline: Date, commandID: String) {
+        self.launch = launch; self.call = call; self.generation = generation
+        self.input = input; self.deadline = deadline; self.commandID = commandID
+    }
+    mutating func take(launch currentLaunch: UUID, call state: VoicePeerReceipt, generation current: UInt64,
+                       selection: String, input counters: [UInt32], now: Date) -> String? {
+        defer { commandID = "" }
+        guard launch == currentLaunch, state.status == .active, state.call == call,
+              now < deadline, generation == current, counters == input, !commandID.isEmpty,
+              selection == commandID else { return nil }
+        return commandID
     }
 }

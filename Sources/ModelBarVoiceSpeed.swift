@@ -79,7 +79,7 @@ enum ModelBarVoiceSpeed {
     // Explicit Set speed preserves the model; new-call setup uses the saved Voice choices. — GPT-6.1 Sol
     @MainActor static func perform(call: VoicePeerCall, speed: CodexChatSpeed.Speed? = .ultrafast,
                                    modelPolicy: ModelPolicy = .preserve, target: NewVoiceDefaults? = nil, expiresAt: Date? = nil,
-                                   expectedInput: [UInt32]? = nil, keepManualSpeed: Bool = false,
+                                   expectedInput: [UInt32]? = nil, alreadyOpened: Bool = false, keepManualSpeed: Bool = false,
                                    expectedSpeed: CodexSpeed? = nil,
                                    didVerify: ((CodexSpeed, CodexSpeed) -> Void)? = nil,
                                    valid: @escaping () -> Bool = { true },
@@ -116,7 +116,11 @@ enum ModelBarVoiceSpeed {
         do { title = try e.title(call.thread) }
         catch { return failed((error as? CodexChatSpeed.Failure)?.rawValue ?? "unavailable") }
         guard await current() else { return failed(ownershipFailure) }
-        guard await e.open(call) else { return failed("unavailable") }
+        // The startup observer already opened the exact conversation. Opening it
+        // again competed with the first navigation and could steal focus. — GPT-6.3 Astra
+        if !alreadyOpened {
+            guard await e.open(call) else { return failed("unavailable") }
+        }
         guard await current() else { return failed(ownershipFailure) }
         // New Voice chats have a thread-scoped speed owner. An unreadable speed menu
         // used to prevent even the independent effort choice. Negotiate on inspect only.

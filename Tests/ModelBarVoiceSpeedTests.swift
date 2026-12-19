@@ -102,7 +102,8 @@ import Foundation
             f.model = target.model
             f.badReply = error
             let result = await ModelBarVoiceSpeed.perform(call: f.call, speed: nil, modelPolicy: .configured,
-                target: medium, environment: f.environment)
+                target: medium, alreadyOpened: true, environment: f.environment)
+            check(f.opens == 0, "Do not open a second time after verified navigation")
             check(result.succeeded == error.isEmpty && result.speed == nil, "Independent verification " + error)
             check(f.mutations <= 1 && f.requests.allSatisfy { $0.expectedSpeed == nil && $0.modelAndReasoningOnly == true }, "No speed write or replay")
             var setup = VoiceDefaultsHandoff(call: f.call, input: f.input, deadline: f.now.addingTimeInterval(30), preferences: medium, target: medium)

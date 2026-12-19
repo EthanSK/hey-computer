@@ -40,8 +40,8 @@ struct SwitchInputSettingsView: View {
         .onChange(of: addedName) { _, field in
             if let field { focusedName = field; addedName = nil }
         }
-        .sheet(isPresented: $editingPriority) { MicrophonePriorityEditor(inputs: inputs, title: "Mac input") }
-        .sheet(item: $editingFallbacks) { sheet in
+        .settingsSheet(isPresented: $editingPriority) { MicrophonePriorityEditor(inputs: inputs, title: "Mac input") }
+        .settingsSheet(item: $editingFallbacks) { sheet in
             SwitchInputFallbackEditor(model: model, inputs: inputs, commandInputs: commandInputs, id: sheet.id, prefix: prefix)
         }
     }
@@ -226,7 +226,7 @@ struct SwitchInputFallbackEditor: View {
     @ObservedObject var commandInputs: MicrophoneInputs
     let id: UUID
     let prefix: String
-    @Environment(\.dismiss) private var dismiss
+    @DismissSettings private var dismiss
 
     var body: some View {
         let entry = model.switchInputNamedMicrophones.microphones.first { $0.id == id }

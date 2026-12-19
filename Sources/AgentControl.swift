@@ -75,6 +75,9 @@ import Foundation
         add("status") { [model] _ in
             .init(.confirmed, ["version": AppVersion.display, "status": model.status, "busy": model.busy, "listening": model.enabled,
                 "notificationReplyActive": model.notificationReplies.hasOpenAttempt,
+                "activeDisplays": model.dock.activeDisplays, "listeningCheck": model.listeningCheck,
+                "listeningOverride": model.manualListeningEnabled ? "on" : model.manualListeningOff ? "off" : "none",
+                "startupCommandStatus": model.startupCommandStatus,
                 "recognitionRunning": model.detectionRunning, "dockedDisplays": model.dock.externalDisplays, "onPower": model.dock.onPower,
                 "inputNoiseReduction": model.inputNoiseReductionState.diagnostics.merging([
                     "requested": model.inputNoiseReductionEnabled, "waitingForAction": model.inputNoiseReductionWaiting]) { _, new in new },
@@ -89,11 +92,11 @@ import Foundation
         }
         add("voice.startup", "read", ["call": .text]) { [model] request in
             let bound = try HControlCall(request)
-            return .init(.confirmed, model.voiceStartup(for: bound.call, claim: false))
+            return .init(.confirmed, try await model.voiceStartup(for: bound, claim: false))
         }
         add("voice.claimStartup", "action", ["call": .text]) { [model] request in
             let bound = try HControlCall(request)
-            return .init(.confirmed, model.voiceStartup(for: bound.call, claim: true))
+            return .init(.confirmed, try await model.voiceStartup(for: bound, claim: true))
         }
         for verb in ["status","rooms","stop"] {
             add("lumaBeat." + verb, verb == "stop" ? "action" : "read") { [model] request in

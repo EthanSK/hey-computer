@@ -27,12 +27,12 @@ enum HomeIntegration: String, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .agentFlow: "Dictate to an app or send a message to Codex."
-        case .video: "Control browser video and Chrome zoom. For other apps, see Apps and navigation."
-        case .codex: "Start, show and control Codex Voice calls."
-        case .modelBar: "Change the current Voice chat’s speed."
-        case .spotify: "Change Spotify volume. For playback, see Music."
-        case .audio: "Switch audio to a device or a configured relay."
+        case .agentFlow: "Dictation requires Agent Flow. Sending to a chat also needs Codex."
+        case .video: "Video and exact zoom levels require Google Chrome, the Agent Flow Bridge app and its Chrome extension."
+        case .codex: "Calls require the Codex app with Voice available."
+        case .modelBar: "Changing a Voice chat’s settings requires Codex and Codex Model Bar with Accessibility access."
+        case .spotify: "Volume control requires the Spotify app and permission to control it. For playback, see Music."
+        case .audio: "Choose a connected Mac output. A relay route also needs its own helper app."
         }
     }
     private static let catalogue = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.members) })
@@ -271,6 +271,7 @@ private struct IntegrationRow: View, Equatable {
                 }
             } else {
                 fields.equatable()
+                if group == .modelBar { VoiceStartupSettingsRow(model: model) }
                 if group == .agentFlow {
                     Text("Add “new chat” to send your dictation to a new Codex chat. Otherwise it goes to the chat selected when recording starts.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -309,7 +310,8 @@ private struct LightingCommands: View {
     let actions: [MicLightAction]
     var body: some View {
         ExtensionGroup(section: .lighting) {
-            ExtensionLabel(symbol: "lightbulb.2", title: CommandSection.lighting.title)
+            ExtensionLabel(symbol: "lightbulb.2", title: CommandSection.lighting.title,
+                detail: "Requires a Philips Hue Bridge and lights. Use Lights Action for all features, or Node.js for the built-in microphone light.")
         } controls: {
             EmptyView()
         } content: {
@@ -409,7 +411,7 @@ struct MicLightRow: View {
                     expanded = true
                 }
             }
-            .sheet(isPresented: $expanded) {
+            .settingsSheet(isPresented: $expanded) {
                 AppOptionsDialog(title: "Lights Action", symbol: "lightbulb.fill") {
                     Text("One light in each selected room follows your mic level. Lights Action picks a contrasting colour and stays on after a call. Changing the lights yourself takes priority.")
                         .fixedSize(horizontal: false, vertical: true)
@@ -502,7 +504,7 @@ struct MusicLightingRow: View {
                     open = true
                 }
             }
-            .sheet(isPresented: $open) {
+            .settingsSheet(isPresented: $open) {
                 AppOptionsDialog(title: "Music lights", symbol: "music.note.house.fill") {
                     Text("Choose music apps in Lights Action. Turn on both switches to use separate lights for music and your mic.")
                     Text("Say “Mod Mic Spotify on” or “Mod Mic Spotify off” to control music lights for the selected apps.")

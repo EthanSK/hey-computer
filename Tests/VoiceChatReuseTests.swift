@@ -59,6 +59,45 @@ import SQLite3
               "The same preferences domain retains the exact identity across owner recreation")
 
         var tracker = VoiceChatCreationTracker()
+        // 19 December startup. A single late shortcut before chat creation.
+        let baseline: [UInt32] = [10,2,3,4], quiet: [UInt32] = [11,2,3,4]
+        let later = VoicePeerReceipt(status: .active, call: call, startedAtMilliseconds: 103_000)
+        let opened = sent.addingTimeInterval(6)
+        tracker.arm(sent: sent, pid: 123)
+        check(tracker.acceptSettledInput(from: baseline, to: quiet, at: now), "Accept one pre-creation key")
+        check(tracker.observe(later, metadata: metadata(created: nil, available: false, voice: false),
+                              uninterrupted: true, at: opened) == nil && tracker.pending?.call == call, "Wait for state row")
+        check(tracker.observe(later, metadata: metadata(created: 102_800), uninterrupted: true, at: opened) == thread,
+              "Confirmed new chat can use the same settled baseline")
+        for input: [UInt32] in [[12,2,3,4],[10,3,3,4],[11,2,4,4],[11,2,3,5],[]] {
+            tracker.arm(sent: sent, pid: 123)
+            check(!tracker.acceptSettledInput(from: baseline, to: input, at: now) && tracker.pending == nil, "Cancel on real input")
+        }
+        for stamp: Int64 in [100_100,101_000] {
+            tracker.arm(sent: sent, pid: 123)
+            _ = tracker.acceptSettledInput(from: baseline, to: quiet, at: now)
+            check(tracker.observe(later, metadata: metadata(created: stamp), uninterrupted: true, at: opened) == nil
+                    && tracker.pending == nil, "Never absorb a key after chat creation")
+        }
+        tracker.arm(sent: sent, pid: 123)
+        _ = tracker.observe(active, metadata: nil, uninterrupted: true, at: now)
+        check(!tracker.acceptSettledInput(from: baseline, to: quiet, at: now), "Keep bound chat input guard")
+        var prefs = VoiceStartupActions.read(defaults)
+        check(prefs.applyDefaults && prefs.commandID.isEmpty, "No custom action on upgrade")
+        prefs.applyDefaults = false; prefs.commandID = "chosen"; prefs.save(defaults)
+        check(VoiceStartupActions.read(defaults) == prefs, "Read one saved selection")
+        let request = UUID()
+        for test in 0...7 {
+            var grant = VoiceStartupCommand(launch: request, call: call, generation: 1, input: quiet,
+                                            deadline: opened, commandID: "chosen")
+            let actual = grant.take(launch: test == 1 ? UUID() : request,
+                                    call: test == 2 ? .init(status: .inactive) : test == 3 ? .init(status: .active) : active,
+                                    generation: test == 4 ? 2 : 1, selection: test == 5 ? "other" : "chosen",
+                                    input: test == 6 ? baseline : quiet, now: test == 7 ? opened : now)
+            check(actual == (test == 0 ? "chosen" : nil), "Recheck startup ownership and choice")
+            check(grant.take(launch: request, call: active, generation: 1, selection: "chosen", input: quiet, now: now) == nil,
+                  "Never replay a side effect")
+        }
         check(tracker.observe(active, metadata: metadata(), uninterrupted: true, at: now) == nil,
               "Manual/Show Voice observations cannot remember a chat without our dispatch")
         tracker.arm(sent: sent, pid: 123)
@@ -125,6 +164,37 @@ import SQLite3
         let id = thread.uuidString.lowercased()
         try database(stateURL, sql: "CREATE TABLE threads(id TEXT,created_at_ms INTEGER,archived INTEGER,thread_source TEXT); INSERT INTO threads VALUES('\(id)',100100,0,'voice_chat');")
         try database(catalogueURL, sql: "CREATE TABLE local_thread_catalog(host_id TEXT,thread_id TEXT,missing_candidate INTEGER); INSERT INTO local_thread_catalog VALUES('local','\(id)',0);")
+        try database(catalogueURL, sql: "CREATE TABLE thread_timeline_ledger(host_id TEXT, thread_id TEXT, payload_json TEXT, sequence INTEGER);")
+        func add(_ type: String, _ stamp: Int, _ token: UUID) throws {
+            let record: [String: Any] = ["type": type, "sessionId": token.uuidString, "occurredAtMs": stamp, "turnId": UUID().uuidString]
+            let json = String(decoding: try JSONSerialization.data(withJSONObject: record), as: UTF8.self)
+            try database(catalogueURL, sql: "INSERT INTO thread_timeline_ledger VALUES('local','\(id)','\(json)',\(stamp));")
+        }
+        try add("session-started", 103000, session)
+        check(VoiceTimeline.firstVoiceHandoff(call, database: catalogueURL) == nil, "No handoff on connection alone")
+        try add("voice-work-claimed", 152000, session)
+        let firstTurn = VoiceTimeline.firstVoiceHandoff(call, database: catalogueURL)
+        check(firstTurn == sent.addingTimeInterval(52), "Late first tool handoff is bound to its exact session")
+        check(VoiceTimeline.firstVoiceHandoff(VoicePeerCall(token: "\(thread):\(UUID()):123")!, database: catalogueURL) == nil, "Wrong session")
+        let choice = NewVoiceDefaults(model: "gpt-6.3-astra", speed: "fast", reasoning: "medium")
+        var handoff = VoiceDefaultsHandoff(call: call, input: quiet, deadline: sent.addingTimeInterval(30), preferences: choice, target: choice)
+        let laterTurn = sent.addingTimeInterval(55)
+        handoff.delegateUnattempted()
+        check(handoff.take(for: call, input: quiet, at: laterTurn, preferences: choice, openingTurn: firstTurn) == nil,
+              "Never revive a native setup operation")
+        handoff.finish(.init(status: "confirmed", thread: thread, speed: nil, model: choice.model))
+        check(handoff.take(for: call, input: baseline, at: laterTurn, preferences: choice, openingTurn: firstTurn) == nil,
+              "Later input cancels the grant")
+        check(handoff.take(for: call, input: quiet, at: sent.addingTimeInterval(82), preferences: choice, openingTurn: firstTurn) == nil,
+              "The new opportunity expires from the handoff, not from this read")
+        check(handoff.take(for: call, input: quiet, at: laterTurn, preferences: choice, openingTurn: firstTurn) == ["speed": "fast"],
+              "Only unresolved per-chat Fast can be granted")
+        check(handoff.take(for: call, input: quiet, at: laterTurn, preferences: choice, openingTurn: firstTurn) == nil, "One grant only")
+        try add("voice-work-claimed", 160000, session)
+        check(VoiceTimeline.firstVoiceHandoff(call, database: catalogueURL) == nil, "Another handoff cannot refresh the grant")
+        try database(catalogueURL, sql: "DELETE FROM thread_timeline_ledger WHERE sequence=160000")
+        try add("session-ended", 161000, session)
+        check(VoiceTimeline.firstVoiceHandoff(call, database: catalogueURL) == nil, "Ended call")
         func read() -> VoiceChatReuseMetadata? { .read(thread: thread, stateDatabase: stateURL, catalogueDatabase: catalogueURL) }
         check(read() == metadata(), "Actual read-only queries decode the current two private schemas")
         let stateBefore = try Data(contentsOf: stateURL), catalogueBefore = try Data(contentsOf: catalogueURL)

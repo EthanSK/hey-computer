@@ -111,7 +111,7 @@ struct NotificationReplySettingsSection: View {
         Group {
             if onHome {
                 ExtensionGroup(section: .notifications) {
-                    ExtensionLabel(symbol: "bubble.left", title: CommandSection.notifications.title, detail: "Reply to spoken Codex notifications.")
+                    ExtensionLabel(symbol: "bubble.left", title: CommandSection.notifications.title, detail: "Requires Agent Bridge and spoken Codex notifications. Connect power and an external display and turn on listening.")
                 } controls: {
                     Toggle("Notification replies", isOn: $settings.enabled).labelsHidden().toggleStyle(.switch)
                         .accessibilityIdentifier("extension.notifications")
@@ -134,7 +134,7 @@ struct NotificationReplySettingsSection: View {
                 }
             }
         }
-        .sheet(item: $editing) { control in
+        .settingsSheet(item: $editing) { control in
             let spellings = spellingCount(control)
             NotificationReplyControlEditor(control: control, commandSeconds: settings.limits.commandSeconds,
                 dictionary: dictionary(control), listed: spellings.listed, unused: spellings.unused, similar: similar,
@@ -200,7 +200,7 @@ struct NotificationReplyControlEditor: View {
     let preview: ((FeedbackSounds.Preview) -> Void)?
     var rejectionWords: Binding<CommandRejectionWords.Entry>? = nil
     var rejectionLoadValid = true
-    @Environment(\.dismiss) private var dismiss
+    @DismissSettings private var dismiss
     @State private var showingDictionary = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -227,7 +227,7 @@ struct NotificationReplyControlEditor: View {
             Spacer(minLength: 0)
         }
         .padding(20).settingsDialog(width: 460)
-        .sheet(isPresented: $showingDictionary) {
+        .settingsSheet(isPresented: $showingDictionary) {
             PhraseDictionaryEditor(slot: nil, phrase: control.phrase, dictionary: $dictionary,
                 builtIn: control.builtIn, similar: similar, validate: validate)
         }
@@ -647,21 +647,6 @@ enum NotificationReplyPlacement {
     }
 }
 
-/// The header has a real native drag target; it excludes the cancel button and scrollable reference. — GPT-6.1 Sol
-private struct NotificationReplyDragArea: NSViewRepresentable {
-    final class Area: NSView {
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func mouseDown(with event: NSEvent) {
-            if Bundle.main.object(forInfoDictionaryKey: "HChatNotificationReplySmoke") as? Bool == true {
-                UserDefaults.standard.set(true, forKey: "HChatSmokeHeaderReceivedMouseDown")
-            }
-            window?.performDrag(with: event)
-        }
-    }
-    func makeNSView(context: Context) -> Area { Area() }
-    func updateNSView(_ view: Area, context: Context) {}
-}
-
 // The typed reply editor. It's AppKit, so the panel's own keyboard focus, caret, input methods, undo
 // and paste work as in any Mac text field. It shows the app's one draft and reports Ethan's edits;
 // it keeps no copy of its own and never sends. — Claude Opus 5.5
@@ -1013,7 +998,7 @@ struct NotificationReplyHUDContent: View {
                     else { Image(systemName: symbol) }
                     Text((isPreview ? "Preview · " : "") + title).font(.system(size: 15, weight: .semibold, design: .rounded))
                     Spacer(minLength: 0)
-                }.overlay(NotificationReplyDragArea())
+                }.overlay(HChatWindowDragArea(reply: true))
                 if let dismiss {
                     Button(action: dismiss) { Image(systemName: "xmark").frame(width: 20, height: 20) }
                         .buttonStyle(.plain)

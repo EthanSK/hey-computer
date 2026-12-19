@@ -1030,6 +1030,26 @@ struct HChatGear: View {
     }
 }
 
+// **MOVED FROM — MOVE HISTORY**
+// 19 Dec 2026, NotificationReplyView.swift, NotificationReplyDragArea.
+// The same native window drag works behind a settings card. Keep interactive
+// controls on top and notification-only diagnostics scoped to their panel. — GPT-6.3 Astra
+struct HChatWindowDragArea: NSViewRepresentable {
+    var reply = false
+    final class Area: NSView {
+        var reply = false
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            if reply, Bundle.main.object(forInfoDictionaryKey: "HChatNotificationReplySmoke") as? Bool == true {
+                UserDefaults.standard.set(true, forKey: "HChatSmokeHeaderReceivedMouseDown")
+            }
+            window?.performDrag(with: event)
+        }
+    }
+    func makeNSView(context: Context) -> Area { Area() }
+    func updateNSView(_ view: Area, context: Context) { view.reply = reply }
+}
+
 struct HChatWindowHeader: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -1053,6 +1073,7 @@ struct HChatWindowHeader: View {
             .lineLimit(1).minimumScaleFactor(0.88).layoutPriority(1)
             .accessibilityElement(children: .ignore).accessibilityLabel(Text(title))
             .accessibilityAddTraits(.isHeader)
+            .allowsHitTesting(false)
             GeometryReader { proxy in
                 HChatArtwork(sound: true) { frame in
                     VoiceWave(shape: .voice, response: frame)
@@ -1071,7 +1092,7 @@ struct HChatWindowHeader: View {
                 : [.white, Color(red: 0.937, green: 0.955, blue: 1)],
                 startPoint: .leading, endPoint: .trailing)
                 .contentShape(Rectangle())
-                .gesture(WindowDragGesture())
+                .overlay { HChatWindowDragArea().accessibilityHidden(true) }
         }
         .overlay(alignment: .bottom) {
             Rectangle().fill(HChatInk.accent(scheme, contrast).opacity(0.15)).frame(height: 1).allowsHitTesting(false)

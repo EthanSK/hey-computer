@@ -15,7 +15,7 @@ struct CommandSettingsHost: ViewModifier {
     @ObservedObject var model: GateModel
     let origin: CommandEditorRequest.Origin
     func body(content: Content) -> some View {
-        content.sheet(item: Binding(
+        content.settingsSheet(item: Binding(
             get: { model.commandEditor?.origin == origin ? model.commandEditor : nil },
             set: { if $0 == nil { model.closeCommandSettings(from: origin) } }),
             onDismiss: { model.closeCommandSettings(from: origin) }) { request in

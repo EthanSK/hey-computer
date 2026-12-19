@@ -98,7 +98,9 @@ Hey Computer provides eight native actions in Apple's Shortcuts app: Start chat,
 
 **Set Voice to Ultrafast**, also in Settings, opens the current local Voice chat and selects Ultrafast in Codex’s native Speed menu. It keeps that chat’s model, reasoning and draft. The selection applies to its next turn; it does not change a running turn or the realtime speaking voice. If Voice is off, the chat name is ambiguous, more than one chat pane is open or you start interacting during selection, the action refuses rather than guessing. Like Codex’s own speed control, it may remember the selected speed for future chats.
 
-Install and open [Model Bar](https://ethansk.github.io/codex-model-bar/) build 86 or newer for automatic model and reasoning selection. On Home, install the Voice startup skill to recover opening words and finish any supported per-chat settings. It works independently of any personal Voice instructions. Agent tools must be available for that chat and the first response may start before setup finishes.
+In **Settings → Integrations → Codex Model Bar · Voice startup**, choose the model, reasoning and speed for new Voice chats. Install and open [Model Bar](https://ethansk.github.io/codex-model-bar/) build 86 or newer and allow Accessibility for automatic model and reasoning selection. On Home, install the Voice startup skill to recover opening words and finish supported per-chat settings such as speed. This needs agent tools in that chat. The first response can start before setup finishes.
+
+**Extra startup command** can run one saved custom command after a new call connects, even with automatic model settings off. It starts with **None**. Use **+** beside a command group to create one. Choose only a command you trust to run automatically. Reopening an existing Voice chat leaves it alone.
 
 On a supported Mac, **System Settings → Accessibility → Vocal Shortcuts** can map a personally trained phrase to one of those actions or a saved shortcut containing it. Apple processes Vocal Shortcuts audio on the device. Train it with your own voice; this app cannot supply your enrollment. Siri is another way to invoke the preconfigured app shortcuts.
 
@@ -196,20 +198,28 @@ This temporary startup file is independent of Save transcripts. A new local Voic
 
 You can pause for up to 2 seconds between required parts of a command, including across recognizer lines and context resets. The existing total speaking-time budget still applies; only the extra measured silence is excluded from it. Completed commands and optional repeat counts keep their own completion rules. The app uses local model audio timestamps where available, with first-observed word times as a fallback. This does not limit the length of a Voice conversation or add a delay after a valid command.
 
-By default, the listening toggle controls listening without requiring power or an external display. Its On/Off choice is remembered when the app restarts. Automatic Listening is optional; existing saved docking preferences are preserved.
+### Listening conditions
+
+**Listening enabled** remembers your choice across restarts. Open its gear to turn on **Listen automatically**. Your manual On or Off takes priority until you choose **Use saved condition**. Automatic listening is optional.
+
+- **Two or more displays** is the first choice on a fresh install. It counts active macOS screens, including an open laptop screen. With the lid closed and one external display, the count is one. Mirrored displays count as macOS reports them.
+- **Power and an external display** keeps the earlier docking behaviour. Existing users keep their saved choice and two-minute start delay.
+- **Custom script** runs a trusted local executable as your user, without arguments. It receives `DISPLAY_COUNT`, `EXTERNAL_DISPLAY_COUNT` and `ON_POWER` (1 or 0). Exit with 0 to listen or 1 to stop. Errors and timeouts after three seconds stop listening. The app checks at launch, on wake, on power or display count changes and before a delayed start. Use **Check again** to test a change.
+
+Listening stops when the condition no longer holds. The start delay is 0 to 600 seconds. If the condition already holds when the app launches, listening can start immediately. Notification replies still need power, an external display and a listening microphone.
 
 Wake and end phrases keep working while Agent Flow is recording, using the same phrase-matching rules as normal listening.
 
-If Core ML fails during recognition or a model reload, Hey Computer tries up to three local restarts without ending Codex Voice. After repeated failures it stops reloading until a power/display change, system wake or manual restart gives it another chance. Automatic listening still waits two minutes after docking. A Core ML operation already in progress must return before its model can be safely replaced.
+If Core ML fails during recognition or a model reload, Hey Computer tries up to three local restarts without ending Codex Voice. After repeated failures it stops reloading until a power/display change, system wake or manual restart gives it another chance. Automatic listening uses your selected delay. A Core ML operation already in progress must return before its model can be safely replaced.
 
 The menu bar has **Start listening** / **Stop listening** and the same Voice controls. **Settings…** (⌘,) has:
 
 | Section | Contents |
 | --- | --- |
-| Voice chats | **Use existing Voice chat (experimental)** is off for fresh settings and tries the last Voice chat Hey Computer created when enabled. **Only if still pinned** also defaults off. Saved choices stay unchanged. Home shows an experimental banner while reuse is enabled. Choose the model, speed and reasoning for new Voice chats separately. Reused chats keep their settings. |
+| Voice chats | **Use existing Voice chat (experimental)** is off for fresh settings and tries the last Voice chat Hey Computer created when enabled. **Only if still pinned** also defaults off. Saved choices stay unchanged. Home shows an experimental banner while reuse is enabled. Choose model, speed and reasoning in **Integrations → Codex Model Bar · Voice startup**. Reused chats keep their settings. |
 | Voice Clarity (hidden) | Retained behind a disabled build availability flag; old saved On values are ignored while unavailable. When explicitly made available, **Improve Codex Voice clarity** gently lifts speech frequencies in Codex audio during Voice. Other Codex sounds can also be affected. **Only during music playback** starts on and checks Spotify or other audio on the same output. The info icon beside the toggle explains its effect and permissions. Turning Clarity off releases its audio path and shows any unconfirmed cleanup. |
 | Notification Replies | Optional spoken or typed replies after Codex notifications. **Enabled** uses the existing speech model and microphone for speech, or the floating **Type reply** editor. **Reply**, **End reply**, **Cancel reply** and **Shut up** each have an info button and a gear for their alternate spellings, like commands on Home. |
-| Automatic Listening | **Listen automatically when docked**, off by default. Starts listening 2 minutes after connecting power and an external display. Unplug either to stop automatic listening. Turning listening on yourself works with any display setup and stays on across restarts. |
+| Automatic Listening | Turn on **Listen automatically** to follow a display, power or script condition. Use the gear to choose a start delay. |
 | Recognition | **Alternate spellings for default phrases** and **Check speech recognition**. Phrase and microphone editors are on Home. |
 | Local speech models | Click the info button beside each model for advice before downloading. See its availability, size and download progress. **Download**, **Cancel**, **Try Again** and **Remove…** apply to optional Nemotron 3.5 and Parakeet models. The English Nemotron default is included and can't be removed; a model that's selected, waiting to be used or in use can't be removed either. Apple Speech belongs to macOS. Choose the model on Home. |
 | Disabled Commands | Turn a Home command off with **Enabled** in its gear. It stops matching. Commands leave Home. Extension commands stay in their group so you can turn them back on there. You can also use the gear here. Your phrases, spellings, sounds, repeat choices and values are kept. Commands are enabled by default. Menu actions, buttons and Shortcuts remain available. |

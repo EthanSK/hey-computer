@@ -126,6 +126,7 @@ struct VoiceChatCreationTracker {
         let sent: Date
         let pid: Int32
         var call: VoicePeerCall?
+        var settledBeforeCreation: Date?
     }
     private(set) var pending: Pending?
 
@@ -133,6 +134,18 @@ struct VoiceChatCreationTracker {
         pending = pid > 0 && Self.milliseconds(sent) != nil ? .init(sent: sent, pid: pid, call: nil) : nil
     }
     mutating func cancel() { pending = nil }
+
+    // A key arriving before Codex even created the chat used to invalidate creation
+    // while Model Bar continued with a new baseline. Never relax the guard on a
+    // bound call, a click, further input, or an already-created chat. — GPT-6.3 Astra
+    mutating func acceptSettledInput(from old: [UInt32], to quiet: [UInt32], at now: Date) -> Bool {
+        guard var launch = pending, launch.call == nil, launch.settledBeforeCreation == nil,
+              old.count == 4, old.dropFirst() == quiet.dropFirst(), old[0] &+ 1 == quiet.first,
+              (0..<30).contains(now.timeIntervalSince(launch.sent)) else { cancel(); return false }
+        launch.settledBeforeCreation = now
+        pending = launch
+        return true
+    }
 
     mutating func observe(_ state: VoicePeerReceipt, metadata: VoiceChatReuseMetadata?,
                           uninterrupted: Bool, at now: Date) -> UUID? {
@@ -151,6 +164,15 @@ struct VoiceChatCreationTracker {
         // the original launch merely because the first catalogue row was late.
         pending.call = call; self.pending = pending
         guard let metadata else { return nil }
+        // A new Voice session can precede insertion into both local catalogues.
+        if metadata.thread == call.thread, !metadata.available, metadata.createdAtMilliseconds == nil,
+           !metadata.archived, !metadata.voiceCreated { return nil }
+        if let settled = pending.settledBeforeCreation {
+            guard let boundary = Self.milliseconds(settled), started > boundary,
+                  let created = metadata.createdAtMilliseconds, created > boundary else {
+                self.pending = nil; return nil
+            }
+        }
         guard metadata.thread == call.thread, !metadata.archived,
               metadata.voiceCreated, let created = metadata.createdAtMilliseconds,
               created >= sent, created <= nowMilliseconds else {
@@ -166,5 +188,40 @@ struct VoiceChatCreationTracker {
     private static func milliseconds(_ date: Date) -> Int64? {
         let value = date.timeIntervalSince1970 * 1000
         return value.isFinite && value >= 0 && value < Double(Int64.max) ? Int64(value) : nil
+    }
+}
+
+extension VoiceTimeline {
+    // 19 Dec: Codex granted the first tool turn 52 seconds after Start.
+    // Use only exact local session metadata. A second turn, a different call,
+    // a missing boundary or an End cannot authorize a late speed change.
+    // No transcript, title or message content is read. — GPT-6.3 Astra
+    static func firstVoiceHandoff(_ call: VoicePeerCall, database: URL = databaseURL()) -> Date? {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(database.path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK,
+              let db else { if let db { sqlite3_close(db) }; return nil }
+        defer { sqlite3_close(db) }
+        let sql = """
+            SELECT json_extract(payload_json,'$.type'),json_extract(payload_json,'$.occurredAtMs'),
+                   json_extract(payload_json,'$.sessionId'),json_extract(payload_json,'$.turnId')
+            FROM thread_timeline_ledger
+            WHERE host_id='local' AND thread_id=? AND json_extract(payload_json,'$.type')
+                  IN ('session-started','session-ended','voice-work-claimed')
+            ORDER BY sequence LIMIT 3
+            """
+        var query: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &query, nil) == SQLITE_OK, let query else { return nil }
+        defer { sqlite3_finalize(query) }
+        sqlite3_bind_text(query, 1, call.thread.uuidString.lowercased(), -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        func boundary(_ name: String) -> Int64? {
+            guard sqlite3_step(query) == SQLITE_ROW, let kind = sqlite3_column_text(query, 0),
+                  String(cString: kind) == name, sqlite3_column_type(query, 1) == SQLITE_INTEGER,
+                  let session = sqlite3_column_text(query, 2), UUID(uuidString: String(cString: session)) == call.session else { return nil }
+            return sqlite3_column_int64(query, 1)
+        }
+        guard let start = boundary("session-started"), let handoff = boundary("voice-work-claimed"), handoff >= start,
+              let turn = sqlite3_column_text(query, 3), UUID(uuidString: String(cString: turn)) != nil,
+              sqlite3_step(query) == SQLITE_DONE else { return nil }
+        return Date(timeIntervalSince1970: Double(handoff) / 1000)
     }
 }

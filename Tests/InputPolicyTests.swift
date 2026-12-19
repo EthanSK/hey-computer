@@ -10,6 +10,31 @@ import Foundation
         let preferences = ListeningPreferences(defaults: defaults)
         precondition(!preferences.automatic && !preferences.manualEnabled,
                      "A fresh install neither requires a dock nor starts capture without the toggle")
+        let fresh = preferences.rule
+        precondition(fresh.condition == .displays && fresh.delay == 0)
+        precondition(fresh.matches(displays: 1, docked: true) == false)
+        precondition(fresh.matches(displays: 0, docked: false) == false)
+        precondition(fresh.matches(displays: 2, docked: false) == true)
+        var automatic = ListeningPolicy()
+        for match in [true, false, true] {
+            precondition(!automatic.shouldListen(automatic: true, eligible: match, manualEnabled: false, manualOff: true))
+        }
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent("check condition \(UUID())")
+        defer { try? FileManager.default.removeItem(at: script) }
+        let probe = ListeningScriptCheck()
+        let rule = ListeningRule(condition: .script, path: script.path)
+        precondition(!rule.validScript && rule.matches(displays: 2, docked: true) == nil)
+        for (source, expected) in [("[ \"$DISPLAY_COUNT:$EXTERNAL_DISPLAY_COUNT:$ON_POWER\" = 2:1:0 ]", ListeningScriptCheck.Result.matching),
+                                   ("exit 1", .unmatched), ("exit 7", .failed), ("exec /bin/sleep 4", .timeout)] {
+            try ("#!/bin/sh\n" + source + "\n").write(to: script, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+            let ended = DispatchSemaphore(value: 0)
+            probe.check(rule, displays: 2, external: 1, power: false, timeout: source.hasPrefix("exec") ? 0.1 : 2) { result in
+                precondition(result == expected, "Wrong condition result: \(result)")
+                ended.signal()
+            }
+            precondition(ended.wait(timeout: .now() + 4) == .success)
+        }
         for enabled in [true, false, true] {
             preferences.manualEnabled = enabled
             defaults.synchronize()
@@ -33,6 +58,11 @@ import Foundation
         defaults.set(true, forKey: "automaticListening")
         let existing = ListeningPreferences(defaults: UserDefaults(suiteName: suite)!)
         precondition(existing.automatic && existing.manualEnabled)
+        precondition(existing.rule == ListeningRule(condition: .docked, delay: 120))
+        existing.rule = rule
+        existing.manualOff = true
+        precondition(preferences.rule == rule && preferences.manualOff)
+        existing.manualOff = false
         var existingPolicy = ListeningPolicy()
         for power in [false, true] {
             for display in [false, true] {

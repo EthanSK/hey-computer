@@ -1884,6 +1884,10 @@ extension GateModel {
     @Published private(set) var manualListeningEnabled = ListeningPreferences().manualEnabled {
         didSet {
             listeningPreferences.manualEnabled = manualListeningEnabled
+            if manualListeningEnabled {
+                manualListeningOff = false
+                invalidateConditionCheck()
+            }
             if oldValue != manualListeningEnabled { updateListeningDelay = nil }
         }
     }
@@ -1892,8 +1896,46 @@ extension GateModel {
     var listeningToggleOn: Bool {
         manualListeningEnabled || enabled || (busy && status == "Starting")
     }
+    @Published private(set) var manualListeningOff = ListeningPreferences().manualOff {
+        didSet { listeningPreferences.manualOff = manualListeningOff }
+    }
+    @Published private(set) var listeningRule = ListeningPreferences().rule
+    @Published private(set) var listeningCheck = ""
+    private let conditionRunner = ListeningScriptCheck()
+    private var conditionID = UUID()
+    private var ruleMatches = false
+    private func invalidateConditionCheck() {
+        conditionID = UUID()
+        conditionRunner.cancel()
+        listeningCheck = ""
+    }
+
+    // A change to the condition does not grant permission to undo manual Off.
+    // Returning control to the rule is a separate action. — GPT-6.3 Astra
+    @discardableResult func setListeningRule(_ rule: ListeningRule) -> Bool {
+        guard (0...600).contains(rule.delay), rule.condition != .script || rule.validScript else { return false }
+        listeningPreferences.rule = rule
+        listeningRule = rule
+        updateListeningDelay = nil
+        cancelAutomaticStart(reason: "rule_changed")
+        applyAutomaticListening()
+        return true
+    }
+    func followListeningRule() {
+        guard automaticListening, !busy, !quitting else { return }
+        manualListeningEnabled = false
+        manualListeningOff = false
+        policy.resume()
+        applyAutomaticListening()
+    }
+    func recheckListeningRule() {
+        let old = conditionID
+        dock.refresh()
+        if conditionID == old { applyAutomaticListening() }
+    }
     @Published var automaticListening = ListeningPreferences().automatic {
         didSet {
+            listeningPreferences.rule = listeningRule
             listeningPreferences.automatic = automaticListening
             if oldValue != automaticListening { updateListeningDelay = nil }
             if oldValue, !automaticListening {
@@ -2803,8 +2845,38 @@ extension GateModel {
             modelBarLaunch.cancel()
         }
     }
+    @Published var voiceStartupActions = VoiceStartupActions.read() {
+        didSet {
+            guard oldValue != voiceStartupActions else { return }
+            voiceStartupActions.save()
+            startupCommand = nil
+            startupCommandGeneration = nil
+            if oldValue.applyDefaults != voiceStartupActions.applyDefaults {
+                newVoiceHandoff = nil
+                modelBarLaunch.cancel()
+            }
+        }
+    }
+    var startupChoices: [(id: String, name: String)] {
+        let entries = (customCommands ?? []).compactMap { command -> (id: String, name: String)? in
+            guard let key = try? command.soundIdentity.key() else { return nil }
+            return (key, command.name + " · " + (command.phrases.first ?? ""))
+        }
+        let groups = Dictionary(grouping: entries, by: { $0.id })
+        return entries.filter { groups[$0.id]?.count == 1 }
+    }
+    @Published private(set) var startupCommandStatus = ""
+    private var startupCommand: VoiceStartupCommand?
+    private var startupCommandGeneration: UInt64?
     private var newVoiceHandoff: VoiceDefaultsHandoff?
-    func voiceStartup(for call: VoicePeerCall, claim: Bool) -> [String: Any] {
+    func voiceStartup(for bound: HControlCall, claim: Bool) async throws -> [String: Any] {
+        let call = bound.call
+        var openingTurn: Date?
+        if let handoff = newVoiceHandoff, handoff.call == call, !handoff.claimed,
+           handoff.remaining == ["speed": handoff.target.speed] {
+            openingTurn = await Task.detached { VoiceTimeline.firstVoiceHandoff(call) }.value
+            try bound.check()
+        }
         let input = CodexChatSpeed.physicalInputCounters()
         let now = Date()
         guard let handoff = newVoiceHandoff else {
@@ -2812,14 +2884,15 @@ extension GateModel {
             let waiting = pending != nil && pending?.pid == call.pid && (pending?.call == nil || pending?.call == call)
             return ["state": waiting ? "pending" : "unavailable"]
         }
-        guard handoff.call == call, handoff.deadline > now, handoff.input == input, handoff.preferences == newVoiceDefaults,
+        let expires = handoff.grantDeadline(at: now, openingTurn: openingTurn)
+        guard handoff.call == call, expires > now, handoff.input == input, handoff.preferences == newVoiceDefaults,
               !quitting, !handoff.claimed else { return ["state": "unavailable"] }
         if handoff.unconfirmed { return ["state": "unconfirmed"] }
         guard let remaining = handoff.remaining else { return ["state": "pending"] }
         var fields: [String: Any] = ["state": remaining.isEmpty ? "finished" : "ready",
                                    "firstResponse": "unverified", "target": handoff.target.fields,
-                                   "expiresAtMs": Int64(handoff.deadline.timeIntervalSince1970 * 1000)]
-        if claim, let missing = newVoiceHandoff?.take(for: call, input: input, at: now, preferences: newVoiceDefaults) {
+                                   "expiresAtMs": Int64(expires.timeIntervalSince1970 * 1000)]
+        if claim, let missing = newVoiceHandoff?.take(for: call, input: input, at: now, preferences: newVoiceDefaults, openingTurn: openingTurn) {
             fields["state"] = "claimed"
             fields["remaining"] = missing
         }
@@ -3767,7 +3840,11 @@ extension GateModel {
             }
             self.retrySpeechAfterEnvironmentChange()
         }
-        dock.onWake = { [weak self] in self?.retrySpeechAfterEnvironmentChange() }
+        dock.onWake = { [weak self] in
+            guard let self else { return }
+            if self.automaticListening && self.listeningRule.condition == .script { self.applyAutomaticListening() }
+            self.retrySpeechAfterEnvironmentChange()
+        }
         speechModels.onEvent = { name, numbers, info in Diagnostics.shared.record(name, numbers: numbers, info: info) }
         speechModels.onAvailabilityChanged = { [weak self] model in
             guard let self, self.speechModel == model else { return }
@@ -3795,6 +3872,10 @@ extension GateModel {
             self.voice.onNewCall = { [weak self] context in
                 guard let self, !self.quitting, let pid = context.requestedPID, let sent = context.sentAt else { return }
                 self.postLaunchID = context.id
+                self.startupCommand = nil
+                self.startupCommandGeneration = context.reusedThread == nil ? self.customGeneration : nil
+                self.startupCommandStatus = ""
+                self.lastStartupCommandRun = nil
                 self.newVoiceHandoff = nil
                 self.voiceChatCreation.cancel()
                 if let thread = context.reusedThread {
@@ -3807,9 +3888,11 @@ extension GateModel {
                 self.modelBarLaunch.cancel()
                 // Leave reused conversations alone. The new thread must also pass
                 // VoiceChatCreationTracker before it can receive configured defaults.
-                if context.reusedThread == nil, let input = context.dispatchInput {
+                if context.reusedThread == nil,
+                   self.voiceStartupActions.applyDefaults || !self.voiceStartupActions.commandID.isEmpty,
+                   let input = context.dispatchInput {
                     self.modelBarLaunch.arm(sent: sent, pid: pid, input: input)
-                    Diagnostics.shared.record("voice.model_bar.armed", numbers: ["sent_wall": sent.timeIntervalSince1970],
+                    Diagnostics.shared.record(self.voiceStartupActions.applyDefaults ? "voice.model_bar.armed" : "voice.startup_command.armed", numbers: ["sent_wall": sent.timeIntervalSince1970],
                                               info: ["pid": String(pid)])
                 }
                 self.modelBarLaunchExpiry?.cancel()
@@ -3817,6 +3900,7 @@ extension GateModel {
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
                     guard let self, !self.quitting, self.postLaunchID == context.id else { return }
                     self.voiceChatCreation.cancel(); self.voiceChatCreationInput = nil
+                    self.startupCommand = nil
                     if let pending = self.reusedStartup {
                         self.startupSpeechFile.cancel(id: pending.id); self.reusedStartup = nil
                     }
@@ -4602,29 +4686,65 @@ extension GateModel {
         // Screen enumeration can settle after model construction. Read it at
         // window startup before choosing the already-docked behavior.
         dock.refresh()
-        dockDelay = DockListeningDelay(alreadyDockedAtStartup: automaticListening && dock.eligible)
+        dockDelay = DockListeningDelay(alreadyDockedAtStartup: automaticListening)
         listeningInitialized = true
         applyAutomaticListening()
     }
     private func applyAutomaticListening() {
         guard listeningInitialized else { return }
+        invalidateConditionCheck()
         guard !quitting else { cancelAutomaticStart(reason: "quitting"); return }
-        let shouldListen = policy.shouldListen(automatic: automaticListening, onPower: dock.onPower,
-            externalDisplay: dock.externalDisplays > 0, manualEnabled: manualListeningEnabled)
-        guard automaticListening, !manualListeningEnabled else {
+        guard automaticListening, !manualListeningEnabled, !manualListeningOff else {
+            ruleMatches = false
+            let shouldListen = manualListeningEnabled
             cancelAutomaticStart(reason: "manual_listening")
             if shouldListen, !enabled, !busy, listeningTask == nil {
                 listeningTask = Task { await turnOn() }
             } else if status == "Waiting to listen" || status == "Waiting for dock" { showListening() }
             return
         }
-        if !dock.eligible {
+        if let matches = listeningRule.matches(displays: dock.activeDisplays, docked: dock.eligible) {
+            applyListeningResult(matches)
+            return
+        }
+        let token = conditionID
+        listeningCheck = "Checking script…"
+        // Preserve the original start deadline across rechecks. A timer may
+        // never authorize capture on a stale result.
+        conditionRunner.check(listeningRule, displays: dock.activeDisplays, external: dock.externalDisplays,
+                              power: dock.onPower) { [weak self] result in
+            Task { @MainActor [weak self] in
+                guard let self, self.conditionID == token, !self.quitting, self.automaticListening,
+                      !self.manualListeningEnabled, !self.manualListeningOff else { return }
+                switch result {
+                case .matching: self.listeningCheck = "The script says to listen."
+                case .unmatched: self.listeningCheck = "The script says to stop."
+                case .timeout: self.listeningCheck = "The script took longer than 3 seconds. Listening is off."
+                case .failed: self.listeningCheck = "Check the script path, permissions and exit code. Listening is off."
+                }
+                self.applyListeningResult(result == .matching)
+            }
+        }
+    }
+    private func applyListeningResult(_ eligible: Bool) {
+        ruleMatches = eligible
+        let shouldListen = policy.shouldListen(automatic: automaticListening, eligible: eligible,
+                                               manualEnabled: manualListeningEnabled, manualOff: manualListeningOff)
+        if !eligible {
             // Dock policy owns local capture only; it does not hang up a native conversation.
             Diagnostics.shared.record("dock.listening.stopped", info: ["onPower": String(dock.onPower), "externalDisplays": String(dock.externalDisplays)])
-            stopLocal(preservingCall: true); busy = false
-            status = "Waiting for dock"; detail = "Turn listening on now, or connect power and an external display to start automatically."
+            if enabled || listeningTask != nil || status == "Starting" {
+                stopLocal(preservingCall: true); busy = false
+            } else { cancelAutomaticStart(reason: "condition") }
+            guard !busy else { return }
+            status = "Waiting to listen"
+            switch listeningRule.condition {
+            case .docked: detail = "Connect power and an external display, or turn listening on now."
+            case .displays: detail = "Use two or more active displays, or turn listening on now."
+            case .script: detail = listeningCheck
+            }
         } else if shouldListen, !enabled, !busy {
-            guard let remaining = dockDelay.remaining(shouldListen: true, now: Diagnostics.now) else { return }
+            guard let remaining = dockDelay.remaining(shouldListen: true, now: Diagnostics.now, delay: TimeInterval(listeningRule.delay)) else { return }
             guard remaining > 0 else {
                 guard listeningTask == nil else { return }
                 Diagnostics.shared.record("dock.listening.starting")
@@ -4633,15 +4753,14 @@ extension GateModel {
             }
             guard automaticStartTask == nil else { return }
             status = "Waiting to listen"
-            detail = "Listening starts 2 minutes after docking. Turn listening on to start now."
+            detail = "Listening starts in \(Int(ceil(remaining))) seconds. Turn listening on to start now."
             Diagnostics.shared.record("dock.listening.scheduled", numbers: ["delay_seconds": remaining])
             automaticStartTask = Task { [weak self] in
                 do { try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000)) }
                 catch { return }
                 guard !Task.isCancelled, let self else { return }
                 self.automaticStartTask = nil
-                self.dock.refresh()
-                self.applyAutomaticListening()
+                self.recheckListeningRule()
             }
         } else if !shouldListen {
             cancelAutomaticStart(reason: "paused")
@@ -5318,8 +5437,7 @@ extension GateModel {
             self.permissionRecoveryTask = nil
             guard !Task.isCancelled, !self.quitting, self.permissionRecoveryPending else { return }
             let wanted = self.policy.shouldListen(automatic: self.automaticListening,
-                onPower: self.dock.onPower, externalDisplay: self.dock.externalDisplays > 0,
-                manualEnabled: self.manualListeningEnabled)
+                eligible: self.ruleMatches, manualEnabled: self.manualListeningEnabled, manualOff: self.manualListeningOff)
             guard wanted, !self.enabled else {
                 self.permissionRecoveryPending = false; self.permissionBlockedListening = false
                 return
@@ -5404,6 +5522,8 @@ extension GateModel {
     }
     func toggle(preservingCall: Bool = false) {
         if listeningToggleOn {
+            invalidateConditionCheck()
+            manualListeningOff = automaticListening
             manualListeningEnabled = false
             policy.pause(); turnOff(preservingCall: preservingCall)
         } else if !busy {
@@ -5936,12 +6056,8 @@ extension GateModel {
             guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting else { return }
             var state = await Task.detached { VoicePeerControl.localStatus() }.value
             guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting else { return }
-            await self.observeLaunchedVoiceChat(state, launchID: launchID)
-            guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting else { return }
-            guard self.modelBarLaunch.pending != nil else {
-                self.finishPostLaunchIfIdle()
-                return
-            }
+            // Both consumers must see the same input baseline. Previously the creation
+            // tracker was irreversibly cancelled before input settled. — GPT-6.3 Astra
             let currentInput = CodexChatSpeed.physicalInputCounters()
             if let started = self.modelBarLaunch.pending, started.input != currentInput {
                 // `changed` names which counters moved (key / mouse kinds only), so a
@@ -5963,6 +6079,9 @@ extension GateModel {
                 guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting else { return }
                 guard case .settled(let quietInput) = settle, self.modelBarLaunch.pending != nil else {
                     self.modelBarLaunch.cancel()
+                    self.voiceChatCreation.cancel()
+                    self.newVoiceHandoff = nil
+                    self.startupCommand = nil
                     Diagnostics.shared.record("voice.model_bar.after_launch", info: ["outcome": "physical-input-changed",
                         "changed": changed, "settle": settle.label])
                     self.finishPostLaunchIfIdle()
@@ -5970,6 +6089,17 @@ extension GateModel {
                 }
                 // The settled reading is the new "no further input" baseline for
                 // navigation and for every Model Bar phase below.
+                guard let baseline = started.input, self.voiceChatCreationInput == baseline,
+                      self.voiceChatCreation.acceptSettledInput(from: baseline, to: quietInput, at: Date()) else {
+                    self.modelBarLaunch.cancel()
+                    self.voiceChatCreation.cancel()
+                    self.newVoiceHandoff = nil
+                    self.startupCommand = nil
+                    self.finishPostLaunchIfIdle()
+                    Diagnostics.shared.record("voice.defaults.interrupted", info: ["stage": "input"])
+                    return
+                }
+                self.voiceChatCreationInput = quietInput
                 self.modelBarLaunch.rebaseline(quietInput)
                 Diagnostics.shared.record("voice.model_bar.input_settled", info: ["changed": changed])
                 // The settle wait can take seconds; never act on the call state
@@ -5977,15 +6107,37 @@ extension GateModel {
                 state = await Task.detached { VoicePeerControl.localStatus() }.value
                 guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting else { return }
             }
+            await self.observeLaunchedVoiceChat(state, launchID: launchID)
+            guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting else { return }
+            guard self.modelBarLaunch.pending != nil else {
+                await self.performStartupCommand(launchID)
+                self.finishPostLaunchIfIdle()
+                return
+            }
+            if self.voiceChatCreation.pending == nil, self.newVoiceHandoff == nil {
+                self.modelBarLaunch.cancel()
+                self.finishPostLaunchIfIdle()
+                Diagnostics.shared.record("voice.defaults.creation_unconfirmed")
+                return
+            }
             // Show the genuinely identified new chat before requiring its rendered
             // title/composer. The previous gate could wait on an unopened chat.
             // Ethan's requested startup ordering. — GPT-6.1 Sol
+            guard let bound = self.newVoiceHandoff, state.status == .active, let live = state.call else { return }
+            guard bound.call == live, bound.input == CodexChatSpeed.physicalInputCounters() else {
+                self.modelBarLaunch.cancel()
+                self.newVoiceHandoff = nil
+                self.startupCommand = nil
+                return
+            }
             if let call = self.modelBarLaunch.takeNavigation(state, at: Date()) {
                 let opened = await ModelBarVoiceSpeed.Environment().open(call)
                 guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting else { return }
                 guard opened else {
                     self.modelBarLaunch.cancel()
                     Diagnostics.shared.record("voice.model_bar.after_launch", info: ["outcome": "navigation-unconfirmed"])
+                    self.newVoiceHandoff?.delegateUnattempted()
+                    await self.performStartupCommand(launchID)
                     return
                 }
                 state = await Task.detached { VoicePeerControl.localStatus() }.value
@@ -6008,16 +6160,22 @@ extension GateModel {
                     "identity": state.status.rawValue, "title_ready": String(titleReady)])
             }
             self.finishPostLaunchIfIdle()
-            guard let call = selected else { return }
+            guard let call = selected else {
+                // A confirmed start can have a late title. An optional command
+                // uses the exact call independently of Model Bar readiness.
+                if state.call == bound.call && state.status == .active { await self.performStartupCommand(launchID) }
+                return
+            }
             guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting else { return }
             guard let handoff = self.newVoiceHandoff, handoff.call == call,
                   handoff.input == CodexChatSpeed.physicalInputCounters() else {
                 self.newVoiceHandoff = nil
-                Diagnostics.shared.record("voice.defaults.no_new_thread")
+                self.startupCommand = nil
+                Diagnostics.shared.record("voice.defaults.interrupted", info: ["stage": "call-or-input"])
                 return
             }
             let result = await ModelBarVoiceSpeed.perform(call: call, speed: nil, modelPolicy: .configured,
-                target: handoff.target, expiresAt: opening.sent.addingTimeInterval(30), expectedInput: opening.input,
+                target: handoff.target, expiresAt: handoff.deadline, expectedInput: opening.input, alreadyOpened: true,
                 valid: { [weak self] in self?.postLaunchID == launchID && self?.quitting == false && self?.newVoiceHandoff?.call == call })
             guard self.postLaunchID == launchID, !Task.isCancelled, !self.quitting, self.newVoiceHandoff?.call == call else { return }
             self.newVoiceHandoff?.finish(result)
@@ -6026,6 +6184,7 @@ extension GateModel {
                 : result.message
             Diagnostics.shared.record("voice.model_bar.after_launch", info: ["outcome": result.status,
                 "selected": result.speed?.rawValue ?? "unverified", "effective_first_turn": "unverified"])
+            await self.performStartupCommand(launchID)
         }
     }
 
@@ -6036,12 +6195,19 @@ extension GateModel {
             let uninterrupted = voiceChatCreationInput == CodexChatSpeed.physicalInputCounters()
             // Bind the first new identity before the metadata read suspends.
             _ = voiceChatCreation.observe(state, metadata: nil, uninterrupted: uninterrupted, at: now)
-            if let call = voiceChatCreation.pending?.call {
+            if let pending = voiceChatCreation.pending, let call = pending.call {
                 let metadata = await Task.detached { VoiceChatReuseMetadata.live(thread: call.thread) }.value
                 guard postLaunchID == launchID, !Task.isCancelled, !quitting else { return }
                 if let thread = voiceChatCreation.observe(state, metadata: metadata,
                     uninterrupted: voiceChatCreationInput == CodexChatSpeed.physicalInputCounters(), at: Date()) {
-                    if let opening = modelBarLaunch.pending, let input = opening.input,
+                    if let input = voiceChatCreationInput, let generation = startupCommandGeneration,
+                       !voiceStartupActions.commandID.isEmpty {
+                        startupCommand = VoiceStartupCommand(launch: launchID, call: call, generation: generation,
+                            input: input, deadline: pending.sent.addingTimeInterval(30), commandID: voiceStartupActions.commandID)
+                    }
+                    if !voiceStartupActions.applyDefaults {
+                        modelBarLaunch.cancel()
+                    } else if let opening = modelBarLaunch.pending, let input = opening.input,
                        let target = newVoiceDefaults.resolved(in: NewVoiceDefaults.catalog()) {
                         newVoiceHandoff = .init(call: call, input: input, deadline: opening.sent.addingTimeInterval(30),
                                                 preferences: newVoiceDefaults, target: target)
@@ -6050,7 +6216,7 @@ extension GateModel {
                             modelBarLaunch.cancel()
                             lastEvent = "Voice setup needs the startup skill or an updated Model Bar."
                         }
-                    } else {
+                    } else if voiceStartupActions.applyDefaults {
                         modelBarLaunch.cancel()
                         lastEvent = "Couldn’t confirm the model and reasoning for this Voice chat."
                     }
@@ -6075,6 +6241,48 @@ extension GateModel {
             }
         }
     }
+
+    // No second speech occurrence, no parallel script runner, no default action
+    // when the chosen custom command disappeared or was edited. — GPT-6.3 Astra
+    private func performStartupCommand(_ launchID: UUID) async {
+        guard postLaunchID == launchID, var grant = startupCommand else { return }
+        startupCommand = nil
+        let saved = await Task.detached { try? CustomScriptPhrases.readIfPresent()?.entries }.value
+        let state = await Task.detached { VoicePeerControl.localStatus() }.value
+        guard postLaunchID == launchID, !quitting, !Task.isCancelled else { return }
+        guard let id = grant.take(launch: launchID, call: state, generation: customGeneration,
+                                  selection: voiceStartupActions.commandID, input: CodexChatSpeed.physicalInputCounters(), now: Date()),
+              !runningCustomScript, let commands = customCommands,
+              saved == commands,
+              startupChoices.contains(where: { $0.id == id }),
+              let command = commands.first(where: { (try? $0.soundIdentity.key()) == id }),
+              !commandFixtureRefuses("customScript") else {
+            startupCommandStatus = "Startup command skipped. The call, command or settings changed, or another command was running."
+            Diagnostics.shared.record("voice.startup_command.skipped")
+            return
+        }
+        do {
+            customScript = try command.launch { [weak self] code in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.customScript = nil
+                    self.runningCustomScript = false
+                    if self.lastStartupCommandRun == launchID {
+                        self.startupCommandStatus = code == 0 ? "Startup command finished." : "Startup command exited with status \(code)."
+                    }
+                    Diagnostics.shared.record("voice.startup_command.finished", numbers: ["status": Double(code)])
+                }
+            }
+            lastStartupCommandRun = launchID
+            runningCustomScript = true
+            startupCommandStatus = "Running startup command…"
+            Diagnostics.shared.record("voice.startup_command.started")
+        } catch {
+            startupCommandStatus = "Couldn’t start the command. Check its settings under Commands."
+            Diagnostics.shared.record("voice.startup_command.failed")
+        }
+    }
+    private var lastStartupCommandRun: UUID?
 
     private func finishPostLaunchIfIdle() {
         guard modelBarLaunch.pending == nil, voiceChatCreation.pending == nil, reusedStartup == nil else { return }
@@ -7911,6 +8119,7 @@ extension GateModel {
     private func cancelStartupSpeech() {
         if let pending = reusedStartup { startupSpeechFile.cancel(id: pending.id) }
         reusedStartup = nil
+        startupCommand = nil; newVoiceHandoff = nil
         voiceChatCreation.cancel(); voiceChatCreationInput = nil
         modelBarLaunch.cancel(); modelBarLaunchExpiry?.cancel(); postLaunchID = nil
         startupSpeech = nil
