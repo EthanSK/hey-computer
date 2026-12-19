@@ -6,6 +6,79 @@ import XCTest
 @testable import HelloChat
 
 @MainActor final class BrandIdentityIntegrationTests: XCTestCase {
+    // Borderless content renders omit the traffic lights. Exercise the real
+    // AppKit controls and their hit areas in unopened Home and Settings windows.
+    func testHeaderSharesNativeButtonCentreAfterResize() async throws {
+        _ = NSApplication.shared
+        for dark in [false, true] {
+            for settings in [false, true] {
+                let window = NSWindow(contentRect: .init(x: -20000, y: -20000, width: 565, height: 480),
+                                      styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+                                      backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                defer { window.close() }
+                window.titleVisibility = .hidden
+                window.titlebarAppearsTransparent = true
+                window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                // Use a full version label even when the XCTest host has a shorter version.
+                let title = settings ? AppVersion.settingsTitle : "Hey Computer · 1.11.109 (build 1390)"
+                let root = Color.clear.modifier(HChatHeaderBar(title: title, settings: settings ? nil : {}))
+                    .ignoresSafeArea(.container, edges: .top)
+                let host = NSHostingView(rootView: root)
+                window.contentView = host
+                let frame = try XCTUnwrap(host.superview)
+                func waveform(in view: NSView) -> NSView? {
+                    if view is WaveformButton.Target { return view }
+                    for child in view.subviews {
+                        if let button = waveform(in: child) { return button }
+                    }
+                    return nil
+                }
+                for width: CGFloat in [565, 380, 720] {
+                    window.setFrame(NSRect(x: -20000, y: -20000, width: width, height: 480), display: false)
+                    for _ in 0..<5 {
+                        frame.layoutSubtreeIfNeeded()
+                        try await Task.sleep(nanoseconds: 15_000_000)
+                    }
+                    XCTAssertFalse(window.isVisible)
+                    XCTAssertEqual(window.frame.width, width, accuracy: 0.5)
+                    let wave = try XCTUnwrap(waveform(in: host))
+                    let waveFrame = wave.convert(wave.bounds, to: nil)
+                    func hit(_ rect: NSRect) -> NSView? {
+                        frame.hitTest(frame.convert(NSPoint(x: rect.midX, y: rect.midY), from: nil))
+                    }
+                    XCTAssertTrue(hit(waveFrame) === wave)
+                    XCTAssertGreaterThanOrEqual(waveFrame.width, 30)
+                    let heading = NSRect(x: 110, y: waveFrame.midY - 1, width: 2, height: 2)
+                    XCTAssertTrue(hit(heading) is HChatWindowDragArea.Area)
+                    if !settings {
+                        let gear = NSRect(x: width - 29, y: waveFrame.midY - 1, width: 2, height: 2)
+                        let target = try XCTUnwrap(hit(gear))
+                        XCTAssertTrue(target === host || target.isDescendant(of: host))
+                        XCTAssertFalse(target is HChatWindowDragArea.Area)
+                    }
+                    XCTAssertTrue(window.titlebarAppearsTransparent)
+                    for kind: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
+                        let button = try XCTUnwrap(window.standardWindowButton(kind))
+                        let rect = button.convert(button.bounds, to: nil)
+                        XCTAssertEqual(rect.midY, waveFrame.midY, accuracy: 0.5)
+                        XCTAssertTrue(hit(rect) === button)
+                        XCTAssertLessThan(rect.maxX, 78)
+                    }
+                    if let folder = ProcessInfo.processInfo.environment["HEY_COMPUTER_HEADER_RENDERS"] {
+                        let rect = NSRect(x: 0, y: frame.isFlipped ? 0 : frame.bounds.height - 44,
+                                          width: width, height: 44)
+                        let bitmap = try XCTUnwrap(frame.bitmapImageRepForCachingDisplay(in: rect))
+                        frame.cacheDisplay(in: rect, to: bitmap)
+                        let file = "\(settings ? "settings" : "home")-\(dark ? "dark" : "light")-\(Int(width)).png"
+                        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                            .write(to: URL(fileURLWithPath: folder).appendingPathComponent(file))
+                    }
+                }
+            }
+        }
+    }
+
     func testAccentAndRibbonTextContrast() throws {
         func luminance(_ color: Color) throws -> Double {
             let value = try XCTUnwrap(NSColor(color).usingColorSpace(.sRGB))

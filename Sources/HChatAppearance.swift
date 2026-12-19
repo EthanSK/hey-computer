@@ -1054,6 +1054,7 @@ struct HChatWindowHeader: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     let title: String
+    var height = WindowTitlebarAlignment.compactHeight
     var settings: (() -> Void)?
     var releaseBubbles: () -> Void = {}
     var body: some View {
@@ -1083,9 +1084,10 @@ struct HChatWindowHeader: View {
                 .overlay { WaveformButton(action: releaseBubbles) }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             }
+            .frame(minWidth: 30)
         }
-        .padding(.leading, 78).padding(.trailing, settings == nil ? 16 : 60)
-        .frame(height: 42)
+        .padding(.leading, 82).padding(.trailing, settings == nil ? 16 : 60)
+        .frame(height: height)
         .background {
             LinearGradient(colors: scheme == .dark
                 ? [HChatInk.night, Color(red: 0.09, green: 0.13, blue: 0.27)]
