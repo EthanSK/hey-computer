@@ -4,6 +4,7 @@ import hashlib
 
 SITE = "https://ethansk.github.io/hey-computer/"
 INSTALL = ("Set up Hey Computer", "./#setup")
+LIGHTS_ACTION_SITE = "https://ethansk.github.io/lights-action/"
 FEATURES = {
     "lights-action": (
         "Lights Action", "See your voice in the room.",
@@ -164,6 +165,8 @@ def preview(slug,examples):
 def page(docs,slug,feature,next_slug):
     name,title,desc,about,steps,limit,(link,url),examples=feature
     interactive=room() if slug=='lights-action' else preview(slug,examples)
+    companion = (f'<p><a href="{LIGHTS_ACTION_SITE}">Get Lights Action for Mac ↗</a></p>'
+                 if slug in ("lights-action", "music-lights") else "")
     script="mic-light.js" if slug=='lights-action' else "examples.js"
     tag="Philips Hue" if slug=="lights-action" else "Optional app" if slug=="music-lights" else "Hey Computer"
     return f"""<!doctype html>
@@ -194,7 +197,7 @@ def page(docs,slug,feature,next_slug):
 <section class="ex-story"><p class="eyebrow">How it works</p><h2>{escape(about)}</h2></section>
 <section id="setup" class="ex-setup"><div><h2>Set up {name}</h2>
 <p>Start with the <a href="./#setup">Mac setup guide</a>. Open Commands on Home to find each app’s commands and settings. If it’s missing, check for a Hey Computer update. Some extensions need a newer version than the current download.</p>
-<a href="{url}" class="button">{link} ↗</a></div>
+<a href="{url}" class="button">{link} ↗</a>{companion}</div>
 <div><ol>{''.join(f'<li>{escape(step)}</li>' for step in steps)}</ol>
 <p class="ex-limit">{escape(limit)}</p></div></section>
 </main><footer class="next-extension"><a href="./#extensions">← All extensions</a>

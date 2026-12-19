@@ -66,6 +66,9 @@ class ExtensionTests(unittest.TestCase):
                 self.assertEqual(len(ids), len(set(ids)))
                 self.assertIn("setup", ids)
                 self.assertIn("./#extensions", tags.fields("href"))
+                if slug in ("lights-action", "music-lights"):
+                    self.assertEqual(tags.fields("href").count("https://ethansk.github.io/lights-action/"), 1)
+                    self.assertFalse(any("/mic-light/" in href for href in tags.fields("href")))
                 self.assertIn("./" + next_slug + ".html", tags.fields("href"))
                 self.assertEqual(sum(tag == "li" for tag, _ in tags.tags), 3)
                 for value in tags.fields("href") + tags.fields("src"):
