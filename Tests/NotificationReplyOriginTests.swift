@@ -46,6 +46,13 @@ import SQLite3
         check(typedJSON["inputKind"] == "typed" && typedJSON["finish"] == "reply-button", "Typed input has truthful submit provenance")
         check(typedJSON["observedReply"] == typedBody && typedJSON["spokenMessage"] == approvalQuestion, "Typed controls are literal data and original reference stays exact")
         check(!typedEnvelope.contains("recognizer heard") && typedEnvelope.contains("required tool confirmations"), "Typed envelope does not invent speech or bypass mandatory confirmations")
+        check(typedEnvelope.contains("\nThe user typed this reply") &&
+              approvalEnvelope.contains("\nThe user enabled spoken notification replies."),
+              "The shipped reply instructions must not assign a developer name to every user")
+        let namedBody = "Ask Ethan about the second option"
+        let namedReply = try origin.candidateMessage(event: approvalEvent, spokenText: approvalQuestion, body: namedBody, typed: true)
+        check(namedReply.components(separatedBy: "\n").last?.contains(namedBody) == true,
+              "A name in the actual reply remains verbatim")
         let typedIdentity = try origin.replyIdentity(event: approvalEvent, spokenText: approvalQuestion, body: typedBody, typed: true)
         check(typedIdentity.matchesMessage(typedEnvelope) && !typedIdentity.matchesMessage(approvalEnvelope), "Arrival and native acceptance bind the same exact typed envelope")
         try origin.validate(); checks += 1
