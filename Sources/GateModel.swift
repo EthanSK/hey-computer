@@ -1179,13 +1179,21 @@ extension GateModel {
         noteLastCommandTakeover(root)
         publishRunning(root, attempt: attempt)
         let action = attempt.action
-        // The once-only start is the same for quiet commands, cues and chains.
-        // Let dispatch proceed before resolving any script colour. — GPT-6.3 Astra
+        // “As fast as possible” means one flash at this accepted command's
+        // start, before synchronous work can occupy the main thread. Never
+        // speculate on a partial phrase or wait for a lamp. — GPT-6.3 Astra
         let started = Date()
-        lastArtworkTask = Task { @MainActor [weak self] in
-            if let pulse = CommandPulse.spoken(action, cue: cue) {
-                self?.flashCommand(pulse, id: root, started: started)
+        if case .custom(let identity) = cue {
+            // Large script arguments can make resolving a custom colour
+            // expensive. Keep that work out of command dispatch.
+            lastArtworkTask = Task(priority: .userInitiated) { [weak self] in
+                let pulse = await Task.detached(priority: .userInitiated) { CommandPulse.custom(identity) }.value
+                guard let self, !self.quitting else { return }
+                self.flashCommand(pulse, id: root, started: started)
             }
+        } else if let pulse = CommandPulse.spoken(action, cue: cue) {
+            lastArtworkTask = nil
+            flashCommand(pulse, id: root, started: started)
         }
         Diagnostics.shared.record("command.started", info: ["receipt": root.uuidString, "action": action,
                                                             "cue": cue?.diagnosticLabel ?? "none"])

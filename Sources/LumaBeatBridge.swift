@@ -91,10 +91,17 @@ struct LumaBeatReport: Codable, Equatable {
     @Published private(set) var errors = [String:String]()
     private var currentChange: Task<Void, Never>?
     private var waiting = [CheckedContinuation<Void, Never>]()
-    private func exchange(_ data: Data, _ deadline: Double) async throws -> Data {
-        if let testExchange { return try await testExchange(data, deadline) }
-        guard let pid = instance else { throw Failure.unavailable }
-        return try await Task.detached(priority: .utility) { try Self.run(data, before: deadline, pid: pid) }.value
+    // Retain the process behind the last report only as a target. run()
+    // still checks identity, path, signature and deadline on every request.
+    private var reportOwner: pid_t?
+    private func launch(_ data: Data, before deadline: Double, owner: pid_t,
+                        priority: TaskPriority) -> Task<Data, Error> {
+        if let testExchange { return Task(priority: priority) { try await testExchange(data, deadline) } }
+        return Task.detached(priority: priority) { try Self.run(data, before: deadline, pid: owner) }
+    }
+    private func exchange(_ data: Data, _ deadline: Double, owner: pid_t? = nil) async throws -> Data {
+        guard let pid = owner ?? instance else { throw Failure.unavailable }
+        return try await launch(data, before: deadline, owner: pid, priority: .utility).value
     }
     @Published private(set) var report: LumaBeatReport?
     @Published private(set) var busy = false
@@ -135,23 +142,27 @@ struct LumaBeatReport: Codable, Equatable {
         guard report?.commandPulseProtocol == 1,
               started.timeIntervalSinceNow > -1.5 else { return }
         let epoch = generation
-        lastPulse = Task { [weak self] in
+        let end = started.timeIntervalSince1970 + 1.5
+        let ready = report?.paused != true && report?.commandPulseAvailable == true
+        // Start the signed request immediately. A separate main-actor task
+        // only handles the receipt, never holding up the spoken action.
+        let pending = ready ? startPulse(hue, id: id, started: started, check: false, before: end) : nil
+        lastPulse = Task(priority: .userInitiated) { [weak self] in
             guard let self, self.generation == epoch, !Task.isCancelled else { return }
-            // When Home is closed a paused/unavailable snapshot may be old.
-            // Recheck it once. The provider also checks current ownership at
-            // the point of writing, even after an apparently ready report.
-            if self.report?.paused == true || self.report?.commandPulseAvailable != true {
-                // A paused light can be awaiting this very command to resume.
-                // Do not take the control channel or publish a stale report.
+            var work = pending
+            if !ready {
+                // A paused/unavailable snapshot can be stale. Check once
+                // without reserving the channel needed by Resume.
                 let request = ["op":"status"]
-                guard let data = try? JSONSerialization.data(withJSONObject: request),
-                      let bytes = try? await self.exchange(data, started.timeIntervalSince1970 + 1.5),
+                guard let owner = self.reportOwner,
+                      let data = try? JSONSerialization.data(withJSONObject: request),
+                      let bytes = try? await self.exchange(data, end, owner: owner),
                       self.generation == epoch, let fresh = try? LumaBeatReport.read(bytes, request: request),
                       fresh.commandPulseProtocol == 1, fresh.paused != true,
                       fresh.commandPulseAvailable == true else { return }
+                work = self.startPulse(hue, id: id, started: started, check: false, before: end)
             }
-            let accepted = await self.submitPulse(hue, id: id, started: started, check: false,
-                                                 before: started.timeIntervalSince1970 + 1.5)
+            let accepted = await self.acknowledged(work, epoch: epoch)
             if !accepted { Diagnostics.shared.record("micLight.commandPulse.unconfirmed") }
         }
     }
@@ -159,26 +170,26 @@ struct LumaBeatReport: Codable, Equatable {
         guard report?.commandPulseProtocol == 1 else {
             return .init(.unavailable, message: commandFlashDetail)
         }
-        let valid = await submitPulse(.azure, id: UUID(), started: Date(), check: true, before: deadline)
+        let work = startPulse(.azure, id: UUID(), started: Date(), check: true, before: deadline)
+        let valid = await acknowledged(work, epoch: generation)
         return valid ? .init(.confirmed, ["validated": true, "sentToLights": false])
                      : .init(.unknown, message: "Lights Action couldn’t confirm the connection.")
     }
-    private func submitPulse(_ hue: CommandPulse.Hue, id: UUID, started: Date,
-                             check: Bool, before deadline: Double) async -> Bool {
+    private func startPulse(_ hue: CommandPulse.Hue, id: UUID, started: Date,
+                            check: Bool, before deadline: Double) -> Task<Data, Error>? {
         let time = started.timeIntervalSince1970
         let end = min(deadline, time + 1.5)
         let now = Date().timeIntervalSince1970
-        guard time <= now + 0.25, now < end, !Task.isCancelled else { return false }
-        let epoch = generation
+        guard let owner = reportOwner, time <= now + 0.25, now < end, !Task.isCancelled else { return nil }
         let request: [String: Any] = ["op": check ? "commandPulseCheck" : "commandPulse",
             "rgb": String(format: "%06X", hue.rgb), "sentAt": Int64(time * 1000), "id": id.uuidString]
-        do {
-            let data = try JSONSerialization.data(withJSONObject: request)
-            let bytes = try await exchange(data, end)
-            guard epoch == generation, bytes.count < 4096 else { return false }
-            let reply = try JSONDecoder().decode(PulseReceipt.self, from: bytes)
-            return reply.ok && reply.accepted && reply.commandPulseProtocol == 1
-        } catch { return false }
+        guard let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }
+        return launch(data, before: end, owner: owner, priority: .userInitiated)
+    }
+    private func acknowledged(_ task: Task<Data, Error>?, epoch: Int) async -> Bool {
+        guard let task, let bytes = try? await task.value, epoch == generation, bytes.count < 4096,
+              let reply = try? JSONDecoder().decode(PulseReceipt.self, from: bytes) else { return false }
+        return reply.ok && reply.accepted && reply.commandPulseProtocol == 1
     }
 
     nonisolated private static func run(_ data: Data, before deadline: Double, pid: pid_t) throws -> Data {
@@ -374,6 +385,7 @@ struct LumaBeatReport: Codable, Equatable {
     }
     func disconnected() {
         generation &+= 1
+        reportOwner = nil
         errors = [:]
         report = nil
         lastHint = nil
@@ -405,11 +417,13 @@ struct LumaBeatReport: Codable, Equatable {
             var request = arguments
             request["op"] = operation
             let bytes = try JSONSerialization.data(withJSONObject: request)
-            let reply = try await exchange(bytes,before)
+            guard let owner = instance else { throw Failure.unavailable }
+            let reply = try await exchange(bytes, before, owner: owner)
             guard epoch == generation else { return .init(.unavailable, message: detail) }
             if case .refused(let reason) = Self.refusal(reply) { throw Failure.refused(reason) }
             let result = try LumaBeatReport.read(reply,request: request)
             if !result.replies { lastHint = nil }
+            reportOwner = owner
             if report != result { report = result }
             if detail != result.status { detail = result.status }
             submitHint()

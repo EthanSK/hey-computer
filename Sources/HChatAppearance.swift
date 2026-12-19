@@ -101,7 +101,9 @@ struct HChatArtwork<Art: View>: View {
                     art(HChatFrame(tint: tint, pulse: amount))
                 }
             } keyframes: { _ in
-                CubicKeyframe(dim ? 0.22 : 0.78, duration: 0.14)
+                // Show the recognised colour in the first few frames. Keep
+                // the gentler onset for both accessibility preferences.
+                CubicKeyframe(dim ? 0.22 : 0.78, duration: still || dim ? 0.14 : 0.055)
                 CubicKeyframe(0, duration: still ? 0.22 : 0.48)
             }
             .onReceive(motion.flashes) { color in tint = color; count &+= 1 }

@@ -271,17 +271,25 @@ import XCTest
         model.fixtureLightSwitches(client)
         model.commandLightPulse = true
         model.soundEffects = false
+        var flashes = 0
+        let subscription = model.artwork.flashes.sink { _ in flashes += 1 }
+        defer { subscription.cancel() }
         let now = Diagnostics.now
         let spans: [SpeechOccurrenceTimings.Span] = [("pause",1,1.1),("music",1.1,1.2)]
         XCTAssertTrue(model.commandFixtureFrame("Pause music", reset: true, timings: spans, capturedAt: now,
             inputAudioTime: 1.2, liveDeadline: now + 3))
         XCTAssertNil(client.lastPulse)
+        XCTAssertEqual(flashes, 0, "No flash before the trailing pause")
         effects.playback.reply(false)
         model.commandFixtureQuiet(seconds: 0.3, capturedAt: now, inputTime: 1.5, deadline: now + 3)
         model.commandFixtureQuiet(seconds: 0.5, capturedAt: now, inputTime: 2, deadline: now + 3)
         XCTAssertEqual(effects.mediaPairs, 1)
-        await model.lastArtworkTask?.value
+        // No suspension here. Waiting one main-thread turn for the effect
+        // used to delay both the animation and launch behind command work.
+        XCTAssertEqual(flashes, 1)
+        XCTAssertNotNil(client.lastPulse)
         await client.lastPulse?.value
+        XCTAssertEqual(flashes, 1)
         XCTAssertEqual(packets.count, 1)
         XCTAssertEqual(packets.first?["op"] as? String, "commandPulse")
         let command = try XCTUnwrap(HomeCommand.containing(.pauseMusicPhrase))

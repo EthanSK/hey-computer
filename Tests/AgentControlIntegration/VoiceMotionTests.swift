@@ -608,7 +608,7 @@ import XCTest
                         CommandSettingsButton(title: "Switch audio") { XCTFail() }
                     }
                 }
-            }.hchatForm().modifier(HChatHeaderBar(title: "Hello Chat", settings: { XCTFail() }))
+            }.hchatForm().modifier(HChatHeaderBar(title: AppVersion.windowTitle, settings: { XCTFail() }))
         }.environment(\.hchatMotion, motion).environment(\.colorScheme, dark ? .dark : .light)
             .environment(\.appearsActive, true))
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

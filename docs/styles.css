@@ -1,4 +1,4 @@
-/* Native artwork: 8d29da71299deb4e1d78a7f72eea6fd219aaaee335c93afc4d1a9d136c4fd19a */
+/* Native artwork: f07aa39af0350cb512d5aefc8134b911556ffae2d90f79288d7b351a860bdb56 */
 /* The native app draws the voice and echo images, including their blue ink gradient. */
 /* One small, first-party cut for names and headlines. UI and reference
    text keep the system face. Its source and checks live in type/. — GPT-6.3 Astra */
@@ -174,8 +174,11 @@ kbd {
   font-size: clamp(1.0625rem, 1.45vw, 1.1875rem);
   line-height: 1.47;
   text-wrap: pretty;
-  color: var(--secondary);
+  /* Match the Mac command labels in light mode (primary, semibold).
+     Keep the icon blue and the rest of the subtitle in the same ink. */
+  color: #000000d8;
 }
+.lead .command-example { font-weight: 600; }
 .hero-actions { grid-area: actions; display: grid; gap: 17px; margin-top: 9px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
 .button {
