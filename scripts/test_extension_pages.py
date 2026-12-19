@@ -44,6 +44,11 @@ class ExtensionTests(unittest.TestCase):
             self.assertIn(control, (docs / "lights-action.html").read_text())
         # The group picker and heading now share these two native title owners.
         sections = dict(re.findall(r'static let (\w+) = Self\(id: "[^"]+", title: "([^"]+)"\)', source))
+        # Resolve the shared title rather than keeping a second app name in this test.
+        app_source = (root / "Sources/AppCommands.swift").read_text().split("enum LightsActionApp {", 1)[1].split("}", 1)[0]
+        app_name, = re.findall(r'static let name = "([^"]+)"', app_source)
+        for key in re.findall(r'static let (\w+) = Self\(id: "[^"]+", title: LightsActionApp\.name\)', source):
+            sections[key] = app_name
         for key in re.findall(r'ExtensionLabel\(\s*symbol:\s*"[^"]+",\s*title:\s*CommandSection\.(\w+)\.title', rows):
             if key != "custom":
                 labels.append(sections[key])

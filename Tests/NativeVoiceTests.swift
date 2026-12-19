@@ -66,6 +66,25 @@ import Foundation
             precondition(result.phase == (partial ? .unconfirmed : .notRun))
             if scenario.hasPrefix("expired") { precondition(result.reason == .expired) }
         }
+        // “Bye Chat”: input can change while the direct End shortcut is
+        // being prepared. A failed last check must never post or retry it.
+        for change in 0..<4 {
+            var counters: [UInt32] = [0, 0, 0, 0]
+            var posts = 0
+            let end = NativeVoice(transport: .init(snapshot: { fatalError("No AX") },
+                send: { _, _ in fatalError("No fallback") }, activate: { _ in fatalError("No focus") },
+                guardedShortcut: { _, _, check in
+                    counters[change] += 1
+                    try check()
+                    posts += 1
+                }, savedCallStatus: { .init(status: .active, call: directCall, startedAtMilliseconds: 1_000) },
+                physicalInput: { counters }))
+            do {
+                _ = try await end.endIfPresent()
+                preconditionFailure("The input check must refuse End")
+            } catch ChatAudioRefusal.input {}
+            precondition(posts == 0 && !end.endSentUnverified)
+        }
         // Start and explicit End use the same metadata lane; no AX, activation,
         // second key, confirmation poll or automatic End retry is possible.
         // Ethan's Last command uses one missing-call reason on all three native paths.

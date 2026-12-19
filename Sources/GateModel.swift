@@ -3244,27 +3244,34 @@ extension GateModel {
             if oldValue != similarPhrases { notificationReplies.interrupted("settings-changed") }
         }
     }
-    // A missing call is a result for this request. Keep it available to the shortcut
-    // caller without reserving a permanent warning row on Home. — GPT-6.3 Astra
-    @Published private var reportedError: BridgeError?
-    private(set) var error: String? {
-        get {
-            if case .unidentifiedVoiceCall? = reportedError { return nil }
-            return reportedError?.localizedDescription
-        }
-        set { reportedError = newValue.map(BridgeError.message) }
-    }
+    // Ethan’s “part of the last command” applies to every Voice result.
+    // Only an app problem, such as a stopped recogniser, owns the Home warning.
+    @Published private(set) var error: String?
+    private var voiceRequestFailure: String?
 
-    private func reportVoiceFailure(_ failure: Error, receipt: UUID? = nil) {
-        guard case BridgeError.unidentifiedVoiceCall = failure else {
-            error = failure.localizedDescription
-            return
+    private func reportVoiceFailure(_ failure: Error, receipt: UUID? = nil,
+                                    command: String, previous: UUID?) {
+        let reason = (failure as? LocalizedError)?.errorDescription
+            ?? "Couldn’t complete the Voice command. Check Codex."
+        // Direct End turns an error after the posting guard into endUnconfirmed.
+        // Only a known pre-send refusal can be called “Couldn’t run”.
+        let notSent: Bool
+        switch failure {
+        case is ChatAudioRefusal, BridgeError.unidentifiedVoiceCall: notSent = true
+        default: notSent = false
         }
         if let receipt {
-            finishCommand(receipt, .failedBeforeDispatch, detail: failure.localizedDescription, hasDispatched: false)
+            finishCommand(receipt, notSent ? .failedBeforeDispatch : .unknown,
+                          detail: reason, hasDispatched: !notSent)
         } else {
-            reportedError = .unidentifiedVoiceCall
-            lastEvent = failure.localizedDescription
+            // A button or shortcut has no spoken receipt. Return the error to
+            // its caller and only take the row if no newer command started.
+            voiceRequestFailure = reason
+            lastEvent = reason
+            guard previous == latestCommandID else { return }
+            latestCommandID = UUID()
+            lastCommandMessage = command + (notSent ? " · Couldn’t run" : " · Result unconfirmed")
+            lastCommandDetail = reason
         }
     }
 
@@ -5686,9 +5693,11 @@ extension GateModel {
             throw BridgeError.message("Hey Computer is busy. Try again when the current action finishes.")
         }
         let token = generation
+        let previousCommand = latestCommandID
         var shortcutOpening: VoiceStartContext?
         var audioDispatch: ShortcutDispatchRecord?
         error = nil
+        voiceRequestFailure = nil
         Diagnostics.shared.record("shortcut.requested", info: ["action": action.rawValue])
         switch action {
         case .start:
@@ -5763,7 +5772,7 @@ extension GateModel {
                     guard generation == token else { return }
                     // The operation's own cancellation is kept, not turned into success below. — Claude Opus 5.5
                     if error is CancellationError { record.cancel(); return }
-                    reportVoiceFailure(error)
+                    reportVoiceFailure(error, command: commandTitle(audio.rawValue), previous: previousCommand)
                 }
             }
         case .status: break // Read-only status returned before reserving any control work.
@@ -5784,7 +5793,7 @@ extension GateModel {
             throw HControlFailure.unavailable("This shortcut was cancelled before Hey Computer sent it.")
         }
         guard generation == completionGeneration, !quitting else { throw CancellationError() }
-        if let reportedError { throw BridgeError.message(reportedError.localizedDescription) }
+        if let reason = voiceRequestFailure ?? error { throw BridgeError.message(reason) }
         if action == .start, !voice.connected { throw BridgeError.message("Couldn't confirm Codex Voice. Check Voice in Codex.") }
         Diagnostics.shared.record("shortcut.completed", info: ["action": action.rawValue])
         // Keep actual configured wake/end phrases out of Siri's spoken result.
@@ -5798,6 +5807,7 @@ extension GateModel {
         }
     }
     func manualMute(feedbackAlreadyPlayed: Bool = false, force: Bool = false, receipt: UUID? = nil) {
+        let previousCommand = latestCommandID
         guard enabled || voice.connected || voiceStartContext != nil || force, !quitting, !endingVoice else { finishCommand(receipt, .unknown); return }
         cancelStartupSpeech()
         if activeSpokenAudio?.independent == true { cancelSpokenAudio() }
@@ -5822,7 +5832,7 @@ extension GateModel {
                         finishCommand(receipt, voice.endSentUnverified ? .submitted : .confirmed, hasDispatched: ended)
                     }
                 }
-                catch { if generation == token { reportVoiceFailure(error, receipt: receipt) } }
+                catch { if generation == token { reportVoiceFailure(error, receipt: receipt, command: PhraseSlot.sleepPhrase.settingsTitle, previous: previousCommand) } }
                 await previous?.value
                 guard generation == token, enabled || force else { return }
                 showListening()
@@ -5962,6 +5972,7 @@ extension GateModel {
         }
     }
     private func openVoice(trigger: String, context: VoiceStartContext, requiresListening: Bool = true, receipt: UUID? = nil) async {
+        let previousCommand = latestCommandID
         defer { finishCommand(receipt, .unknown) }
         guard enabled || !requiresListening, !quitting, !Task.isCancelled else {
             if voiceStartContext === context {
@@ -6042,7 +6053,7 @@ extension GateModel {
             showListening()
             // A refused repeat (finding 8) sent nothing and left the call alone; its receipt reports
             // it, without an error banner. — Claude Opus 5.5
-            if !(error is CancellationError), !(error is SpokenCallReplaced) { reportVoiceFailure(error, receipt: receipt) }
+            if !(error is CancellationError), !(error is SpokenCallReplaced) { reportVoiceFailure(error, receipt: receipt, command: PhraseSlot.wakePhrase.settingsTitle, previous: previousCommand) }
         }
     }
     // Ethan's AFTER-launch model/speed setup is separate from starting Voice. Reuse the
@@ -6297,6 +6308,7 @@ extension GateModel {
         modelBarLaunchExpiry?.cancel(); modelBarLaunchExpiry = nil
     }
     private func muteVoice(event: String, feedbackAlreadyPlayed: Bool = false, reserved: Bool = false, force: Bool = false, receipt: UUID? = nil) async {
+        let previousCommand = latestCommandID
         defer { finishCommand(receipt, .unknown) }
         guard enabled || voice.connected || force, !busy || reserved else { return }
         cancelStartupSpeech()
@@ -6339,7 +6351,7 @@ extension GateModel {
             // NativeVoice already retried its exact End control. Starting a
             // second whole stop cycle delays the error and doubles the wait.
             guard generation == token else { return }
-            showListening(); reportVoiceFailure(error, receipt: receipt)
+            showListening(); reportVoiceFailure(error, receipt: receipt, command: PhraseSlot.sleepPhrase.settingsTitle, previous: previousCommand)
             if case BridgeError.endUnconfirmed = error {
                 microphone = nil
                 voiceText = "Codex Voice status unknown"

@@ -3665,6 +3665,8 @@ import XCTest
         private var closed = false
         private var afterEnd = AfterEnd.gone
         private var identityReadable = true
+        private var endRefusal: ChatAudioRefusal?
+        func refuseEnd(_ reason: ChatAudioRefusal) { locked { endRefusal = reason } }
         init(_ call: Call?, afterEnd: AfterEnd = .gone) { current = call; self.afterEnd = afterEnd }
         // The End ledger can't identify the current call (identity read returns nil).
         func loseIdentity() { locked { identityReadable = false } }
@@ -3704,6 +3706,7 @@ import XCTest
             }, activateForEnd: { [self] in
                 locked { effects.append("activate") }
                 pause(at: .endActivation)
+                if let reason = locked({ endRefusal }) { throw reason }
             }, sendEnd: { [self] in
                 locked {
                     effects.append("end-" + (current?.name ?? "none"))
@@ -3857,7 +3860,7 @@ import XCTest
     // — Claude Opus 5.5
     func testSpokenEndRechecksPermissionAtTheEndSend() async throws {
         let end = PhraseSlot.sleepPhrase.rawValue
-        for variant in ["expired", "cancelled", "replaced", "inTime"] {
+        for variant in ["expired", "cancelled", "replaced", "input", "desktop", "inTime"] {
             let world = VoiceCallWorld(.init(name: "A", microphone: .listening))
             try await withVoiceCallOwner("spoken-end-send-" + variant, world: world) { row, speech, clock in
                 let arrived = self.expectation(description: "\(variant): End reached its activation")
@@ -3868,6 +3871,8 @@ import XCTest
                 switch variant {
                 case "expired": clock.set(deadline + 1)
                 case "cancelled": row.engine.cancelPending()
+                case "input": world.refuseEnd(.input)
+                case "desktop": world.refuseEnd(.desktop)
                 case "replaced": world.set(.init(name: "B", microphone: .listening))
                 default: break
                 }
@@ -3879,6 +3884,14 @@ import XCTest
                 switch variant {
                 case "inTime":
                     XCTAssertEqual(world.log, ["activate", "end-A"]); XCTAssertEqual(entry.phase, .confirmed)
+                case "input", "desktop":
+                    XCTAssertEqual(world.log, ["activate"])
+                    XCTAssertEqual(world.call?.name, "A")
+                    XCTAssertEqual(entry.phase, .failedBeforeDispatch)
+                    XCTAssertEqual(row.model.lastCommandMessage, "End Voice · Couldn’t run")
+                    XCTAssertEqual(row.model.lastCommandDetail, variant == "input"
+                        ? "A key press or click interrupted the command." : "The Mac desktop wasn’t available.")
+                    XCTAssertNil(row.model.error, "A Voice refusal must not leave a second error on Home")
                 case "expired":
                     XCTAssertEqual(world.log, ["activate"], "Expired during activation: no End")
                     XCTAssertEqual(world.call?.name, "A")

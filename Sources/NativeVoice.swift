@@ -1481,14 +1481,14 @@ struct VoiceChatAudioOutcome: Equatable {
     var detail: String? {
         var parts: [String] = []
         switch reason {
-        case .desktopUnavailable: parts.append("The Mac desktop wasn’t available.")
+        case .desktopUnavailable: parts.append(ChatAudioRefusal.desktop.localizedDescription)
         case .unsupported: parts.append("Couldn’t read Voice controls in Codex.")
-        case .expired: parts.append("The request expired.")
+        case .expired: parts.append(ChatAudioRefusal.expired.localizedDescription)
         case .noCall: parts.append(BridgeError.unidentifiedVoiceCall.localizedDescription)
-        case .callChanged: parts.append("The Voice call changed, so Hey Computer stopped.")
-        case .controlChanged: parts.append("The Voice controls changed, so Hey Computer stopped.")
+        case .callChanged: parts.append(ChatAudioRefusal.callChanged.localizedDescription)
+        case .controlChanged: parts.append(ChatAudioRefusal.stateChanged.localizedDescription)
         case .tooNew: parts.append("That Voice call started after you spoke, so Hey Computer left it as it is.")
-        case .input: parts.append("Stopped because you typed or clicked.")
+        case .input: parts.append(ChatAudioRefusal.input.localizedDescription)
         case .keyFailed: parts.append(message ?? "Couldn’t send the Voice shortcut.")
         case .cancelled, .unreadable, nil: break
         }
@@ -1513,7 +1513,21 @@ struct VoiceChatAudioOutcome: Equatable {
     }
 }
 
-private enum ChatAudioRefusal: Error { case expired, desktop, input, callChanged, stateChanged }
+// End and the audio controls share these final checks. A key event can
+// also be posted by software, so don't assume the user caused it.
+enum ChatAudioRefusal: LocalizedError {
+    case expired, desktop, input, callChanged, stateChanged
+
+    var errorDescription: String? {
+        switch self {
+        case .expired: return "The request expired."
+        case .desktop: return "The Mac desktop wasn’t available."
+        case .input: return "A key press or click interrupted the command."
+        case .callChanged: return "The Voice call changed, so Hey Computer stopped."
+        case .stateChanged: return "The Voice controls changed, so Hey Computer stopped."
+        }
+    }
+}
 private final class ChatAudioPostAttempt: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false

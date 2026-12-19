@@ -1,5 +1,9 @@
 # Hey Computer engineering notes
 
+## 19 December 2026 — Keep Voice failures with their command
+
+After a refused End, check both Last command and the Home warning. Test errors before the final shortcut check separately from uncertain delivery after it. The input counters include software-generated key events, so a change alone cannot identify who typed or clicked.
+
 ## 19 December 2026 — Check what a spoken light command changes
 
 Test the selected source and the fields sent to Lights Action. A generic success receipt cannot distinguish resuming every light from enabling just the microphone. Feed the recogniser partial phrases as well as finished sentences. Keep the simulated lights controller on the main actor because Voice presence updates can arrive during another request.
