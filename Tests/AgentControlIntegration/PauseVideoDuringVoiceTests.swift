@@ -261,7 +261,11 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
             seed = 1664525 &* seed &+ 1013904223
             return Float(seed) / Float(UInt32.max) - 0.5
         }
-        let mic = (0..<VideoSpeechDetector.window).map { reference[670 + $0] * 0.3 + reference[584 + $0] * 0.1 }
+        let mic: [Float] = (0..<VideoSpeechDetector.window).map { index -> Float in
+            let direct: Float = reference[670 + index] * 0.3
+            let reflection: Float = reference[584 + index] * 0.1
+            return direct + reflection
+        }
         var detector = VideoSpeechDetector()
         XCTAssertFalse(detector.observe(mic, left: reference, right: Array(reference.reversed())))
         XCTAssertGreaterThan(detector.levels.before, 0)
