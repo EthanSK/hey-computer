@@ -1,5 +1,9 @@
 # Hey Computer engineering notes
 
+## 19 December 2026 — Check what a spoken light command changes
+
+Test the selected source and the fields sent to Lights Action. A generic success receipt cannot distinguish resuming every light from enabling just the microphone. Feed the recogniser partial phrases as well as finished sentences. Keep the simulated lights controller on the main actor because Voice presence updates can arrive during another request.
+
 ## 18 December 2026 — Verify a native menu when closed and open
 
 The Local speech model pop-up could show a valid list and still look empty when closed. AppKit drew the selected menu item with `usesItemFromMenu` enabled. A detached cell title disappeared in the rendered window. Check the selected title, arrows and availability of each item at compact widths, including a model awaiting download. A menu item count alone misses that failure.

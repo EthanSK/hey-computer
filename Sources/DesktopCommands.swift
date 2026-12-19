@@ -188,9 +188,10 @@ struct DesktopCommandResult: Equatable {
             let installed = await installedApps()
             decision = AppCommandPlanner.decide(candidate, running: environment.running(), installed: installed, spellings: spellings)
         }
-        // Activation alone can leave Wand Receiver's window closed. Send the normal
-        // macOS reopen event to the same verified app, with new instances disabled.
-        if candidate.kind == .openApp, case .activate(let app) = decision, app.id == AppNameSpellings.wandReceiverID {
+        // “Open Lights Action” needs a reopen event even if its window is closed
+        // and the same process is still running the lights. Reuse its instance.
+        if candidate.kind == .openApp, case .activate(let app) = decision,
+           app.id == AppNameSpellings.wandReceiverID || app.id == LightsActionApp.identifier {
             return await carry(.open(app), valid: valid, willAttempt: willAttempt, attempted: attempted, dispatched: dispatched)
         }
         return await carry(decision, valid: valid, willAttempt: willAttempt, attempted: attempted, dispatched: dispatched)

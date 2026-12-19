@@ -253,8 +253,7 @@ Other people in the room can trigger it. Brief words, quiet speech or a change i
 
 ### Lights Action
 
-Say **Start Lights Action** to resume your saved combination. The earlier **Start Light Cue** and **Start Mic Light** commands do the same thing. You can still use the **Mod Mic** phrases.
-
+Say **Open Lights Action** to show the app, even if you closed its window. **Open Mic Light** and **Open Light Cue** use the same app. You can also use either earlier name in the commands below.
 
 See a light respond as you talk. With the standalone Lights Action app open, set up Hue there. In **Home → Commands**, turn on **Microphone lights** and **Music lights** in either order. They use separate lamps and share a room choice. The **Codex lights** switch follows spoken replies independently. Hey Computer shows the settings from Lights Action. An existing built-in effect stays in control until you turn it off.
 
@@ -262,9 +261,13 @@ To use Hey Computer’s built-in mic effect on its own, close the standalone app
 
 Choose one room or all eligible rooms, start listening and turn on Microphone lights. It uses one already lit, connected colour lamp with a supported gamut in each eligible room. Hallways and protected rooms are excluded. During ordinary lighting it chooses a contrasting colour or uses a distinct colour already present. Active effects or streaming can prevent it from starting.
 
-With the standalone app running, **Stop Lights Action** pauses all its lighting. **Start Lights Action** resumes the same sources. Add **microphone**, **Codex** or **music** to change one source. For example, **Mute Lights Action Codex** and **Stop Lights Action Codex** both turn off lighting for spoken replies.
+With the standalone app running, **Stop Lights Action** pauses all its lighting. **Start Lights Action** resumes the same sources. To change one source, say **Start** or **Stop** followed by the app name and the source. **Mute** also turns off that source.
 
-You can also say **Lights Action music on**, **Lights Action mic off** or **Lights Action speaker on**. Each changes just that light source. Say **Start Codex light** or **Stop Codex light** to control just the light for spoken Codex replies. **Start Codex mic light** and **Stop Codex mic light** do the same thing. You can also say “Mod Mic” for “Lights Action”, “Spotify” for “music”, “microphone” for “mic” and “voice” for “speaker”. These phrases leave playback and your actual microphone alone.
+- **Start Lights Action mic** follows your microphone. You can also say **microphone**.
+- **Stop Lights Action Codex voice** turns off lighting for spoken replies. You can also say **AI voice**, **Codex**, **voice** or **speaker**.
+- **Start Lights Action music** follows the music apps you chose. You can also say **Spotify**.
+
+You can also say **Lights Action music on**, **Lights Action mic off** or **Lights Action speaker on**. Each changes just that light source. Say **Start Codex light** or **Stop Codex light** to control just the light for spoken Codex replies. **Start Codex mic light** and **Stop Codex mic light** do the same thing. The earlier **Mod Mic** on and off phrases still work. These phrases leave playback and your actual microphone alone.
 
 While it’s on, say **Set Lights Action** followed by a room name or **Set Lights Action all rooms**. With the built-in effect, **Stop Lights Action** ends that effect. Refresh rooms after a rename. Lights Action can continue after a call. Turning it off stops the mic effect. Music can keep running. The controller restores lamps as it releases them. Manual changes and loss of control take priority over restoration. Stopping Hey Computer’s meter ends a run it started. A continuous session already running through the local controller keeps using its own meter.
 

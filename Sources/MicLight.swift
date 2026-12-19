@@ -25,9 +25,11 @@ struct MicLightAction: Equatable {
         case music, mic, replies
         var names: [String] {
             switch self {
-            case .music: ["Spotify", "music"]
-            case .mic: ["mic", "microphone"]
-            case .replies: ["Voice", "speaker"]
+            // The first spelling is the example shown in Home → Light commands.
+            case .music: ["music", "Spotify"]
+            case .mic: ["microphone", "mic"]
+            // “Codex voice” and “AI voice” both mean the light for spoken replies.
+            case .replies: ["Codex voice", "AI voice", "Codex", "Voice", "speaker"]
             }
         }
         func value(in report: LumaBeatReport) -> Bool {
@@ -47,18 +49,22 @@ struct MicLightAction: Equatable {
             }
         }
     }
-    // “Stop Mic Light” pauses the whole app. Only the companion knows
-    // which combination to resume. Never rebuild it from H Chat's switches.
-    private static let stop = Self(words: "Stop mic light", target: .pause)
-    static let session = [Self(words: "Start mic light", target: .resume), stop]
-    static let namedSources: [Self] = Source.allCases.flatMap { source in
-        let name: String = switch source {
-        case .mic: "microphone"
-        case .replies: "Codex"
-        case .music: "music"
-        }
-        return ["Start", "Stop", "Mute"].map { verb in
-            Self(words: verb + " mic light " + name, target: .source(source, verb == "Start"))
+    // “Stop Lights Action” pauses the whole app. An explicit source always
+    // changes just that switch, even when its name arrives in a later partial.
+    private static let verbs = ["Start", "Stop", "Mute"]
+    private static let names = LightsActionApp.spokenNames.map {
+        $0 == LightsActionApp.micLight ? $0.lowercased() : $0
+    }
+    static let session = names.flatMap { name in
+        [Self(words: "Start " + name, target: .resume), Self(words: "Stop " + name, target: .pause)]
+    }
+    static let namedSources: [Self] = names.flatMap { name in
+        Source.allCases.flatMap { source in
+            source.names.flatMap { noun in
+                verbs.map { verb in
+                    Self(words: "\(verb) \(name) \(noun)", target: .source(source, verb == "Start"))
+                }
+            }
         }
     }
     // “Start Codex light” and “Stop Codex mic light” both address
@@ -67,21 +73,9 @@ struct MicLightAction: Equatable {
         [Self(words: "Start " + name, target: .source(.replies, true)),
          Self(words: "Stop " + name, target: .source(.replies, false))]
     }
-    // Derive the renamed spoken forms from the same intent table. Never
-    // rewrite a room name or the short, reply-only Codex aliases.
-    // The comma in Lights Action is typography. Keep earlier names as speech aliases.
-    private static let spokenNames = ["Lights Action", "Light Cue"]
-    private static func withCurrentName(_ forms: [Self]) -> [Self] {
-        Self.spokenNames.flatMap { name in
-            forms.compactMap { form -> Self? in
-                guard let range = form.words.range(of: "mic light", options: .caseInsensitive) else { return nil }
-                return Self(words: form.words.replacingCharacters(in: range, with: name), target: form.target)
-            }
-        } + forms
-    }
-    static let switches = withCurrentName(session + namedSources) + codexAliases + sourceSwitches
+    static let switches = session + namedSources + codexAliases + sourceSwitches
     private static let sourceSwitches: [Self] = Source.allCases.flatMap { source in
-        (spokenNames + ["Mic Light", "Mod Mic"]).flatMap { prefix in
+        (LightsActionApp.spokenNames + ["Mod Mic"]).flatMap { prefix in
             source.names.flatMap { name in
                 [true, false].map { on in
                     Self(words: "\(prefix) \(name) \(on ? "on" : "off")", target: .source(source, on))
@@ -90,19 +84,31 @@ struct MicLightAction: Equatable {
         }
     }
     static let key = "micLight"
+    // Keep partials such as “Start Lights Action Codex” open for “voice”.
+    // Derive this from the command names, so a room called Codex is still complete.
+    private static let sourcePrefixes: Set<String> = {
+        let phrases = Set(namedSources.map(\.words))
+        return Set(phrases.compactMap { phrase -> String? in
+            guard let space = phrase.lastIndex(of: " ") else { return nil }
+            let shorter = String(phrase[..<space])
+            return phrases.contains(shorter) ? shorter : nil
+        })
+    }()
     var pattern: PhrasePattern {
         var pattern = PhrasePattern(text: words, similar: false, targetOwner: Self.key)
-        pattern.acceptsSpecificTarget = target == .pause || target == .resume
+        pattern.acceptsSpecificTarget = target == .pause || target == .resume || Self.sourcePrefixes.contains(words)
         return pattern
     }
 
     static func commands(_ rooms: [MicLightRoom], reserved: Set<String>, shared: Bool = false) -> [Self] {
-        var fixed = [Self(words: "Set mic light all rooms", target: .all)]
-        if !shared { fixed.append(Self(words: stop.words, target: .off)) }
-        fixed.append(Self(words: "Turn off mic light", target: .off))
-        let names = rooms.filter { !$0.protected && !PhraseMatcher.words($0.name).isEmpty }
-            .map { Self(words: "Set mic light " + $0.name, target: .room($0.id)) }
-        let choices = withCurrentName(fixed + names)
+        // Substitute only the app name. A room name can itself contain “Mic Light”.
+        let eligible = rooms.filter { !$0.protected && !PhraseMatcher.words($0.name).isEmpty }
+        let choices = names.flatMap { name -> [Self] in
+            var forms = [Self(words: "Set \(name) all rooms", target: .all)]
+            if !shared { forms.append(Self(words: "Stop " + name, target: .off)) }
+            forms.append(Self(words: "Turn off " + name, target: .off))
+            return forms + eligible.map { Self(words: "Set \(name) " + $0.name, target: .room($0.id)) }
+        }
         let counts = Dictionary(grouping: choices, by: { PhraseList.key($0.words) })
         return choices.filter {
             let key = PhraseList.key($0.words)

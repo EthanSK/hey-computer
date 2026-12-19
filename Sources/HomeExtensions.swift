@@ -89,7 +89,7 @@ enum MacCommandGroup: String, CaseIterable, Identifiable {
 struct CommandSection: Identifiable, Hashable {
     let id: String
     let title: String
-    static let lighting = Self(id: "lighting", title: "Lights Action")
+    static let lighting = Self(id: "lighting", title: LightsActionApp.name)
     static let notifications = Self(id: "notifications", title: "Notification replies")
     static let custom = Self(id: "custom", title: "Custom commands")
     static let choices = MacCommandGroup.allCases.map(\.section)
@@ -311,7 +311,7 @@ private struct LightingCommands: View {
     var body: some View {
         ExtensionGroup(section: .lighting) {
             ExtensionLabel(symbol: "lightbulb.2", title: CommandSection.lighting.title,
-                detail: "Requires a Philips Hue Bridge and lights. Use Lights Action for all features, or Node.js for the built-in microphone light.")
+                detail: "Say “Open Lights Action” to show the app. The built-in microphone light needs a Philips Hue Bridge, lights and Node.js.")
         } controls: {
             EmptyView()
         } content: {
@@ -440,7 +440,7 @@ struct MicLightRow: View {
                         }
                     }
                     if light.shared {
-                        Text("“Stop Lights Action” pauses all lighting. “Start Lights Action” resumes the same sources. Add microphone, music or Codex to change just one. You can also say “Mute Lights Action music” or “Stop Codex light”.")
+                        Text("“Stop Lights Action” pauses all lighting. “Start Lights Action” resumes the same sources. Add “mic”, “Codex voice” or “music” to change just one. “AI voice” also means Codex replies.")
                             .font(.caption).fixedSize(horizontal: false, vertical: true)
                     }
                     if light.shared || !light.rooms.isEmpty {
@@ -507,7 +507,7 @@ struct MusicLightingRow: View {
             .settingsSheet(isPresented: $open) {
                 AppOptionsDialog(title: "Music lights", symbol: "music.note.house.fill") {
                     Text("Choose music apps in Lights Action. Turn on both switches to use separate lights for music and your mic.")
-                    Text("Say “Mod Mic Spotify on” or “Mod Mic Spotify off” to control music lights for the selected apps.")
+                    Text("Say “Start Lights Action music” or “Stop Lights Action music”. Your music keeps playing.")
                         .font(.caption).fixedSize(horizontal: false, vertical: true)
                     if let report = bridge.report {
                         if report.musicActive, let name = report.musicAppName {
@@ -537,7 +537,7 @@ struct MusicLightingRow: View {
                         .toggleStyle(.switch).labelsHidden()
                         .disabled(repliesUnavailable)
                         .accessibilityIdentifier("codexLights")
-                        .help(repliesUnavailable ? bridge.explanation("replies") : "Use a different colour when Codex speaks during a Voice call.")
+                        .help(repliesUnavailable ? bridge.explanation("replies") : "Use a different colour for spoken replies. Say “Start Lights Action Codex voice” or “Stop Lights Action AI voice”.")
                 }
             }
         }

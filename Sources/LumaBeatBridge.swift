@@ -72,15 +72,11 @@ struct LumaBeatReport: Codable, Equatable {
 @MainActor final class LumaBeatBridge: ObservableObject {
     enum Failure: Error { case unavailable, expired, unconfirmed, timeout, refused(String) }
     typealias Exchange = (Data,Double) async throws -> Data
-    nonisolated static let identifier = "com.ethansk.LumaBeat"
-    nonisolated static let location = URL(fileURLWithPath: "/Applications/Lights Action.app", isDirectory: true)
-    nonisolated static let supportedBundles = [
-        location,
-        // Older Lights, Action, Light Cue and Mic Light installations share this identity.
-        URL(fileURLWithPath: "/Applications/Lights, Action.app", isDirectory: true),
-        URL(fileURLWithPath: "/Applications/Light Cue.app", isDirectory: true),
-        URL(fileURLWithPath: "/Applications/Mic Light.app", isDirectory: true)
-    ]
+    nonisolated static let identifier = LightsActionApp.identifier
+    nonisolated static let supportedBundles = LightsActionApp.bundleNames.map {
+        URL(fileURLWithPath: "/Applications/\($0).app", isDirectory: true)
+    }
+    nonisolated static let location = supportedBundles[0]
     private let testExchange: Exchange?
     private var generation = 0
     var didChange: (() -> Void)?
@@ -195,7 +191,7 @@ struct LumaBeatReport: Codable, Equatable {
               }), path.resolvingSymlinksInPath().path == path.path else { throw Failure.unavailable }
         var code: SecStaticCode?
         var requirement: SecRequirement?
-        let rule = "anchor apple generic and identifier \"com.ethansk.LumaBeat\" and certificate leaf[subject.OU] = \"T34G959ZG8\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+        let rule = "anchor apple generic and identifier \"\(identifier)\" and certificate leaf[subject.OU] = \"T34G959ZG8\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
         guard SecStaticCodeCreateWithPath(location as CFURL, [], &code) == errSecSuccess, let code,
               SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess, let requirement,
               SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess,

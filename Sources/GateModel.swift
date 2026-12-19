@@ -1809,6 +1809,14 @@ extension GateModel {
         micLight.watchCompanion(lumaBeat)
     }
 #if DEBUG
+    // Inspect which phrase won in the real detector. The isolated dispatch
+    // sink records one lighting owner for both whole-app and individual actions.
+    var fixtureLightTargets: [MicLightAction.Target] {
+        lightDetector.occurrences.compactMap { event in
+            guard let i = event.patternIndex, lightActions.indices.contains(i) else { return nil }
+            return lightActions[i].target
+        }
+    }
     func fixtureLightSwitches(_ bridge: LumaBeatBridge) {
         lumaBeat = bridge
         micLight.onCommandsChanged = { [weak self] in self?.rebuildLightCommands() }

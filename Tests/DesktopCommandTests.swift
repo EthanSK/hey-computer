@@ -1166,6 +1166,50 @@ private final class Probe {
         }
         print("Magic Wand detection, alias ownership, exact launch and reopen checks passed")
 
+        // A renamed Lights Action may still be installed as Mic Light.app. Open the
+        // real bundle and send one reopen to that same app if its window is closed.
+        let lightsID = "com.ethansk.LumaBeat"
+        let lightAliases = ["Lights Action", "Light Cue", "Mic Light"]
+        let lightNames = AppNameSpellings()
+        check(lightNames.spellings(for: lightsID) == lightAliases, "All Lights Action spellings")
+        check(AppNameSpellings(overrides: [lightsID: []]).spellings(for: lightsID).isEmpty, "Empty spellings stay off")
+        check(!AppNameSpellings(overrides: ["other": ["Light Cue"]]).spellings(for: lightsID).contains("Light Cue"),
+              "Preserve a different app’s explicit alias")
+        for (name, active) in [("Lights Action", false), ("Mic Light", true), ("Light Cue", false), ("Lights Action", true)] {
+            let url = URL(fileURLWithPath: "/fixture/\(name).app")
+            let installed = AppCandidate(id: lightsID, names: [name], url: url, pid: nil)
+            let running = AppCandidate(id: lightsID, names: [name], url: url, pid: 777)
+            var calls = [AppCandidate]()
+            var env = DesktopCommands.Environment()
+            env.session = { .interactive }
+            env.running = { active ? [running] : [] }
+            env.installed = { [installed] }
+            env.verify = { $0.url == url && $0.id == lightsID }
+            env.activate = { _ in fatalError("Reopen the window of the running app") }
+            env.open = { calls.append($0); return true }
+            env.isFrontmost = { $0.id == lightsID }
+            env.sleep = { _ in }
+            let desktop = DesktopCommands(environment: env)
+            _ = await desktop.spellingChoices()
+            let titles = desktop.commandNames(spellings: lightNames, loaded: {})
+            for alias in lightAliases + ["Lights, Action"] {
+                calls.removeAll()
+                var detector = AppCommandDetector(usesEditableShortForms: true)
+                detector.audio(level: 0.2, seconds: 0.1, at: 0)
+                detector.update("open " + alias, at: 0)
+                detector.audio(level: 0, seconds: 1, at: 1)
+                let hits = detector.poll(switchPrefixes: [], openPrefixes: [openWand], immediateSwitchNames: titles)
+                check(hits.count == 1 && hits[0].bare && desktop.hasKnownTarget(hits[0], spellings: lightNames), "Open \(alias) is unambiguous")
+                let opened = await desktop.perform(hits[0], spellings: lightNames)
+                check(calls == [active ? running : installed] && opened.diagnostic == "frontmost", "One open or reopen for \(alias)")
+                let excluded = AppNameSpellings(exclusionOverrides: [lightsID: [alias]])
+                let result = await desktop.perform(hits[0], spellings: excluded)
+                check(result.diagnostic == "ignored" && calls.count == 1, "Excluding \(alias) prevents dispatch")
+            }
+        }
+        print("Lights Action opening, reopening and previous-name checks passed")
+
+
         // DesktopCommands with an injected environment.
         let probe = Probe()
         var environment = DesktopCommands.Environment()

@@ -400,9 +400,16 @@ import XCTest
         XCTAssertEqual(row.phrases.map(\.text), MicLightAction.switches.map(\.words))
         let forms = Set(row.phrases.map { $0.text.lowercased() })
         XCTAssertEqual(forms.count, row.phrases.count, "No duplicate spoken owners")
-        XCTAssertEqual(forms.filter { !$0.contains("light cue") && !$0.contains("lights action") }.count, 39)
-        XCTAssertEqual(forms.filter { $0.contains("lights action") }.count, 23)
-        XCTAssertEqual(forms.filter { $0.contains("light cue") }.count, 23)
+        for name in ["lights action", "mic light", "light cue"] {
+            for noun in ["mic", "microphone", "codex", "codex voice", "ai voice", "voice", "speaker", "music", "spotify"] {
+                for verb in ["start", "stop", "mute"] {
+                    XCTAssertTrue(forms.contains("\(verb) \(name) \(noun)"))
+                }
+                for state in ["on", "off"] {
+                    for prefix in [name, "mod mic"] { XCTAssertTrue(forms.contains("\(prefix) \(noun) \(state)")) }
+                }
+            }
+        }
         for alias in ["Start Codex light", "Stop Codex light", "Start Codex mic light", "Stop Codex mic light"] {
             XCTAssertEqual(row.phrases.filter { $0.text == alias }.count, 1)
         }
@@ -422,7 +429,8 @@ import XCTest
         for speech in MicLightAction.switches.map(\.words) + ["mod mic", "mic light", "mod mic spotify",
             "mic light speaker off later", "mic off", "spotify on", "mod mic voice record",
             "stop codex", "start codex mic", "stop codex light tomorrow", "codex light",
-            "start mic light tomorrow", "stop mic light codex tomorrow"] {
+            "start mic light tomorrow", "stop mic light codex tomorrow",
+            "start lights action ai", "stop lights action mic later", "start light cue ai voice tomorrow"] {
             runs.removeAll()
             let clock: [SpeechOccurrenceTimings.Span] = speech.lowercased().components(separatedBy: " ").enumerated().map { i, word in
                 let start = 1 + Double(i) * 0.15
@@ -445,7 +453,11 @@ import XCTest
         for timing in [true, false] {
             let model = try model(Effects(), timing: timing)
             var runs: [String] = []
-            XCTAssertTrue(model.recordCommandFixtureDispatch { action, _, _ in runs.append(action) })
+            var selections = [MicLightAction.Target]()
+            XCTAssertTrue(model.recordCommandFixtureDispatch { [weak model] action, _, _ in
+                runs.append(action)
+                selections += model?.fixtureLightTargets ?? []
+            })
             _ = try XCTUnwrap(model.armCommandFixtureIsolation())
             model.soundEffects = false
             model.commandFixtureRunningModel(.nemotron560)
@@ -467,27 +479,34 @@ import XCTest
                     XCTAssertEqual(runs, [MicLightAction.key], speech)
                 }
             }
-            for action in MicLightAction.namedSources {
+            let alternateTranscriptions: [MicLightAction] = [
+                .init(words: "Start Lights, Action mic", target: .source(.mic, true)),
+                .init(words: "Stop Lights Action A I voice", target: .source(.replies, false)),
+                .init(words: "Start Lights Action CodeX Voice", target: .source(.replies, true))
+            ]
+            for action in MicLightAction.namedSources + alternateTranscriptions {
                 runs.removeAll()
-                let speech = action.words.lowercased()
-                let clock: [SpeechOccurrenceTimings.Span] = speech.split(separator: " ").enumerated().map { i, word in
+                selections.removeAll()
+                let speech = action.words
+                let clock: [SpeechOccurrenceTimings.Span] = PhraseMatcher.words(speech).enumerated().map { i, word in
                     let start = 1 + Double(i) * 0.15
-                    return (String(word), start, start + 0.12)
+                    return (word, start, start + 0.12)
                 }
                 let now = Diagnostics.now
-                for count in [2,3,4] {
+                for count in 2...clock.count {
                     let partial = Array(clock.prefix(count))
                     let last = try XCTUnwrap(partial.last).end
                     let text = partial.map(\.word).joined(separator: " ")
                     XCTAssertTrue(model.commandFixtureFrame(text, reset: count == 2, timings: partial,
                         capturedAt: now, inputAudioTime: last, liveDeadline: now + 3, nativeCustomGrouping: true, audioTime: last))
-                    if count < 4 { XCTAssertTrue(runs.isEmpty, "Early dispatch for " + text + " in " + speech) }
+                    if count < clock.count { XCTAssertTrue(runs.isEmpty, "Early dispatch for " + text + " in " + speech) }
                 }
                 let end = try XCTUnwrap(clock.last).end + 0.4
                 XCTAssertTrue(model.commandFixtureFrame(speech, timings: clock, finalized: true,
                     capturedAt: now, inputAudioTime: end, liveDeadline: now + 3, nativeCustomGrouping: true, audioTime: end))
                 await model.commandFixtureEndingTask?.value
                 XCTAssertEqual(runs, [MicLightAction.key], speech)
+                XCTAssertEqual(selections, [action.target], speech)
             }
             _ = await model.commandFixtureTeardown()
         }

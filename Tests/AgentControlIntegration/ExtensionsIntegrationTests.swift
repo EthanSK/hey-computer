@@ -436,7 +436,9 @@ import XCTest
         await model.notificationReplies.shutdown()
     }
 
-    private final class Lights {
+    // The presence hint may overlap a switch readback. Serialize the mock's
+    // shared dictionaries with the test that drives them. — GPT-6.3 Astra
+    @MainActor private final class Lights {
         var state: [String:Any] = ["ok":true, "version":1, "room":"all", "status":"Waiting for audio", "mic":false,
             "music":false, "replies":false, "active":false, "callActive":false, "musicActive":false, "source":"idle",
             "speaking":false, "leadMs":120, "available":true]
@@ -633,16 +635,29 @@ import XCTest
         let app = Lights(), light = MicLight()
         let bridge = LumaBeatBridge(exchange: app.reply)
         light.bind(bridge)
-        for (noun, key) in [("microphone", "mic"), ("Codex", "replies"), ("music", "music")] {
-            for verb in ["Start", "Stop", "Start", "Mute"] {
-                let action = try XCTUnwrap(light.actions.first { $0.words == verb + " mic light " + noun })
-                app.requests = []
-                let changed = await light.apply(action.target, requireMic: true)
-                XCTAssertTrue(changed)
-                XCTAssertEqual(app.writes.count, 1)
-                XCTAssertEqual(Set(try XCTUnwrap(app.writes.first).keys), ["op", key])
-                XCTAssertEqual(app.state[key] as? Bool, verb == "Start")
-                XCTAssertFalse(app.requests.contains { ["pause", "resume"].contains($0["op"] as? String ?? "") })
+        let nouns = ["mic":"mic", "microphone":"mic", "Codex":"replies", "Codex voice":"replies",
+                     "AI voice":"replies", "voice":"replies", "speaker":"replies", "music":"music", "Spotify":"music"]
+        for name in ["Lights Action", "Light Cue", "Mic Light"] {
+            for (noun, key) in nouns {
+                for verb in ["Start", "Stop", "Mute"] {
+                    let words = "\(verb) \(name) \(noun)"
+                    let action = try XCTUnwrap(light.actions.first { PhraseList.key($0.words) == PhraseList.key(words) })
+                    let desired = verb == "Start"
+                    for other in ["mic","replies","music"] { app.state[other] = other == key ? !desired : true }
+                    app.state["active"] = true
+                    app.requests = []
+                    for _ in 0..<2 {
+                        let changed = await light.apply(action.target, requireMic: true)
+                        XCTAssertTrue(changed, words)
+                    }
+                    XCTAssertEqual(app.writes.count, 1, words)
+                    XCTAssertEqual(Set(try XCTUnwrap(app.writes.first).keys), ["op", key], words)
+                    XCTAssertEqual(app.state[key] as? Bool, desired, words)
+                    for other in ["mic","replies","music"] where other != key {
+                        XCTAssertEqual(app.state[other] as? Bool, true, words)
+                    }
+                    XCTAssertFalse(app.requests.contains { ["pause", "resume"].contains($0["op"] as? String ?? "") }, words)
+                }
             }
         }
     }
@@ -658,6 +673,18 @@ import XCTest
         }
         XCTAssertEqual(forms.first { $0.words == "Stop Light Cue" }?.target, .pause)
         XCTAssertEqual(forms.first { $0.words == "Start Light Cue Codex" }?.target, .source(.replies, true))
+        XCTAssertTrue(try XCTUnwrap(forms.first { $0.words == "Start Light Cue Codex" }).pattern.acceptsSpecificTarget)
+        let rooms = ["Codex", "Mic Light studio"].map {
+            MicLightRoom(id: UUID(), name: $0, protected: false, available: true)
+        }
+        let choices = MicLightAction.commands(rooms, reserved: [], shared: true)
+        for room in rooms {
+            for name in ["Lights Action", "Light Cue", "mic light"] {
+                let form = try XCTUnwrap(choices.first { $0.words == "Set \(name) \(room.name)" })
+                XCTAssertEqual(form.target, .room(room.id))
+                XCTAssertFalse(form.pattern.acceptsSpecificTarget)
+            }
+        }
     }
 
     func testCodexLightOnlyChangesTheReplySource() async throws {
@@ -691,7 +718,8 @@ import XCTest
         let app = Lights(), light = MicLight()
         let bridge = LumaBeatBridge(exchange: app.reply)
         light.bind(bridge)
-        XCTAssertEqual(Set(light.actions.map(\.words)).count, 85)
+        XCTAssertEqual(Set(light.actions.map(\.words)).count, MicLightAction.switches.count)
+        XCTAssertTrue(light.actions.contains { $0.words == "Stop Lights Action AI voice" && $0.target == .source(.replies, false) })
         let paused = ["mic":true, "music":true, "replies":false]
         app.state["paused"] = true
         app.state["resumeSources"] = paused

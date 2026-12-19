@@ -485,6 +485,17 @@ enum AppResolution: Equatable {
     case none
 }
 
+// Ethan's “Open Mic Light” and “Open Lights Action” address the same app.
+// The bundle ID survives the rename. Punctuation does not change a spoken name.
+enum LightsActionApp {
+    static let identifier = "com.ethansk.LumaBeat"
+    static let name = "Lights Action"
+    static let micLight = "Mic Light"
+    static let formerNames = ["Light Cue", micLight]
+    static let spokenNames = [name] + formerNames
+    static let bundleNames = [name, "Lights, Action"] + formerNames
+}
+
 // Ethan's "app-specific spellings" are names after the app prefix, not extra wake phrases.
 // Bundle IDs keep them attached to the same app after a rename or move. Missing means built-in;
 // an empty saved spelling list means app names only, except explicitly excluded names.
@@ -559,6 +570,9 @@ struct AppNameSpellings: Equatable, Sendable {
         // Ethan's “Open Magic Wand” is an app name, with the usual per-app opt-outs.
         ("appNameSpellingDefaults20261213", [
             wandReceiverID: ["Magic Wand"],
+        ]),
+        ("appNameSpellingDefaults20261219", [
+            LightsActionApp.identifier: LightsActionApp.spokenNames,
         ]),
     ]
     var overrides: [String: [String]] = [:]
