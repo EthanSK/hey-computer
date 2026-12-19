@@ -631,6 +631,77 @@ import XCTest
         XCTAssertEqual(app.requests.count, 2)
     }
 
+    func testSpokenLightsWaitForTheHomeReadThenVerifyAllThreeSwitchesInOrder() async throws {
+        let app = Lights(), light = MicLight()
+        var blocked: CheckedContinuation<Void, Never>?
+        var first = true
+        let bridge = LumaBeatBridge { data, deadline in
+            if first {
+                first = false
+                await withCheckedContinuation { blocked = $0 }
+            }
+            return try await app.reply(data, deadline)
+        }
+        light.bind(bridge)
+        app.state["music"] = true
+        app.state["active"] = true
+        let refreshing = Task { @MainActor in await light.checkCompanion() }
+        let until = Date().addingTimeInterval(3)
+        while blocked == nil && Date() < until { await Task.yield() }
+        guard blocked != nil else { return XCTFail("Expected a pending Home check") }
+        let requests: [(MicLightAction.Source, Bool)] = [
+            (.music,false), (.mic,true), (.replies,true), (.music,true), (.mic,false), (.replies,false), (.replies,false)
+        ]
+        var results = [MicLight.Delivery]()
+        for (source,value) in requests {
+            let target = MicLightAction.Target.source(source,value)
+            let owner = try XCTUnwrap(light.owner(for: target))
+            light.enqueueSpeech(target, owner: owner, current: { true }) { results.append($0) }
+        }
+        await Task.yield()
+        XCTAssertTrue(results.isEmpty)
+        blocked?.resume()
+        await refreshing.value
+        let end = Date().addingTimeInterval(3)
+        while results.count < requests.count && Date() < end { await Task.yield() }
+        XCTAssertEqual(results, Array(repeating: .confirmed, count: requests.count))
+        XCTAssertEqual(app.writes.count, 6)
+        for (request, write) in zip(requests, app.writes) {
+            XCTAssertEqual(Set(write.keys), ["op",request.0.rawValue])
+            XCTAssertEqual(write[request.0.rawValue] as? Bool,request.1)
+        }
+        XCTAssertEqual(bridge.report?.music,true)
+        XCTAssertEqual(bridge.report?.mic,false)
+        XCTAssertEqual(bridge.report?.replies,false)
+        XCTAssertFalse(app.requests.contains { ["pause","resume"].contains($0["op"] as? String ?? "") })
+    }
+
+    func testNoLightWriteAcrossCancellationManualEditsOrStaleReadback() async throws {
+        let app = Lights(), light = MicLight()
+        let bridge = LumaBeatBridge(exchange: app.reply)
+        light.bind(bridge)
+        let target = MicLightAction.Target.source(.mic,true)
+        let owner = try XCTUnwrap(light.owner(for: target))
+        var outcomes = [MicLight.Delivery]()
+        let first = light.enqueueSpeech(target, owner: owner, current: { true }) { outcomes.append($0) }
+        let newer = try XCTUnwrap(bridge.change("music", to: true))
+        await first.value
+        await newer.value
+        XCTAssertEqual(outcomes, [.superseded])
+        XCTAssertEqual(app.writes.count, 1)
+        XCTAssertEqual(app.writes.first?["music"] as? Bool, true)
+        app.override = true
+        await light.enqueueSpeech(target, owner: owner, current: { true }) { outcomes.append($0) }.value
+        XCTAssertEqual(outcomes.last, .unconfirmed)
+        XCTAssertEqual(app.writes.count, 2)
+        await light.enqueueSpeech(target, owner: owner, before: 1, current: { true }) { outcomes.append($0) }.value
+        guard case .notSent = outcomes.last else { return XCTFail("Missing expiry") }
+        app.state["available"] = false
+        await light.enqueueSpeech(target, owner: owner, current: { true }) { outcomes.append($0) }.value
+        guard case .notSent = outcomes.last else { return XCTFail("Missing ownership refusal") }
+        XCTAssertEqual(app.writes.count, 2)
+    }
+
     func testVerbFirstLightCommandsOnlyWriteOneSource() async throws {
         let app = Lights(), light = MicLight()
         let bridge = LumaBeatBridge(exchange: app.reply)

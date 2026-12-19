@@ -84,7 +84,7 @@ import Foundation
 
     func receive(_ frame: AVAudioPCMBuffer, at time: Double, gap: Bool) {
         guard call != nil else { return }
-        if gap { evidence.reset(at: time); monitor.unavailable() }
+        if gap { generation = UUID(); evidence.interrupt(at: time); monitor.unavailable() }
         let token = generation
         worker.process(frame, time: time, gap: gap) { [weak self] decision in
             guard let self, self.generation == token, self.call != nil,
@@ -92,7 +92,7 @@ import Foundation
             guard let decision else {
                 // No inferred silence or Play from missing audio. An unrenewed
                 // bridge lease expires without starting any video. — GPT-6.3 Astra
-                self.evidence.reset(at: time)
+                self.evidence.interrupt(at: time)
                 self.speaking = false
                 self.monitor.unavailable()
                 return
@@ -101,9 +101,9 @@ import Foundation
                                                levels: decision.levels, at: time)
             self.speaking = self.evidence.active
             self.monitor.observe(levels: decision.levels, reason: reason, at: time)
-            // A missing frame is not a release. Wait for the detector's
-            // measured endpoint before letting the bridge resume its own clip.
-            if self.speaking || !decision.speaking {
+            // This frame was observed. Speech evidence can end even while
+            // the pitch detector still hears a reply. Only release our owner.
+            if !self.evidence.waitingForEndpoint {
                 self.turn.observe(speaking: self.speaking, now: time)
             }
         }

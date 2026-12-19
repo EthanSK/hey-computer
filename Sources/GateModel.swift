@@ -1810,6 +1810,9 @@ extension GateModel {
     private(set) var lumaBeat = LumaBeatBridge()
     private var lightDetector = StandaloneWake()
     private(set) var lightActions: [MicLightAction] = []
+    // Match full disabled forms as blockers. A removed “Stop Lights Action
+    // music” must never become the shorter whole-app Stop command.
+    private var matchedLightActions: [MicLightAction] = []
     private var lightPatterns: [PhrasePattern] = []
     func connectMicLight() {
         micLight.onCommandsChanged = { [weak self] in self?.rebuildLightCommands() }
@@ -1821,8 +1824,9 @@ extension GateModel {
     // sink records one lighting owner for both whole-app and individual actions.
     var fixtureLightTargets: [MicLightAction.Target] {
         lightDetector.occurrences.compactMap { event in
-            guard let i = event.patternIndex, lightActions.indices.contains(i) else { return nil }
-            return lightActions[i].target
+            guard let i = event.patternIndex, matchedLightActions.indices.contains(i),
+                  lightActions.contains(matchedLightActions[i]) else { return nil }
+            return matchedLightActions[i].target
         }
     }
     func fixtureLightSwitches(_ bridge: LumaBeatBridge) {
@@ -1842,10 +1846,12 @@ extension GateModel {
                 + activeSpeakerCommands.map { $0.pattern.text } + activeSwitchInputCommands.map { $0.pattern.text })
                 .map(PhraseList.key))
         let next = micLight.actions.filter { !reserved.contains(PhraseList.key($0.words)) }
-        guard next != lightActions else { return }
-        lightActions = next
+        let active = next.filter { !commandAvailability.disabledIDs.contains($0.builtInID) }
+        guard next != matchedLightActions || active != lightActions else { return }
+        matchedLightActions = next
+        lightActions = active
         lightPatterns = next.map(\.pattern)
-        lightForms = lightPatterns.map { .init(words: PhraseMatcher.words($0.text), takesArgument: false, owner: $0.ownerKey) }
+        lightForms = active.map { .init(words: PhraseMatcher.words($0.words), takesArgument: false, owner: $0.pattern.ownerKey) }
         lightDetector.reset()
         objectWillChange.send()
     }
@@ -2172,6 +2178,26 @@ extension GateModel {
     func closeCommandSettings(from origin: CommandEditorRequest.Origin) {
         if commandEditor?.origin == origin { commandEditor = nil }
     }
+    func setBuiltIn(_ item: BuiltInCommand, enabled: Bool) {
+        if let command = HomeCommand.all.first(where: { $0.id == item.id }) {
+            if enabled { setCommandEnabled(true, command: command) }
+            else { setCommands([command], enabled: false, remove: true) }
+            return
+        }
+        let notification = CommandSection.notifications.builtIns.contains(item)
+        guard notification || CommandSection.lighting.builtIns.contains(item),
+              commandAvailability.disabledIDs.contains(item.id) == enabled else { return }
+        var updated = commandAvailability
+        updated.setEnabled(enabled, id: item.id, remove: !enabled)
+        commandAvailability = updated
+        updated.save()
+        if notification {
+            // Match the existing dictionary-edit boundary. Never let an old
+            // frozen “send reply” survive a change of command ownership.
+            notificationReplies.interrupted("settings-changed")
+        }
+        updatePhrases()
+    }
     func setCommandEnabled(_ value: Bool, command: HomeCommand) {
         guard commandAvailability.isEnabled(command) != value else { return }
         for group in HomeIntegration.allCases where group.commands.contains(command) {
@@ -2180,7 +2206,8 @@ extension GateModel {
         setCommands([command], enabled: value)
     }
     func setIntegration(_ group: HomeIntegration, enabled: Bool, defaults: UserDefaults = .standard) {
-        let commands = group.commands
+        let commands = group.commands.filter { !commandAvailability.removedIDs.contains($0.id) }
+        guard !commands.isEmpty else { return }
         let active = commands.filter(commandAvailability.isEnabled)
         guard enabled == active.isEmpty else { return }
         if enabled {
@@ -2193,10 +2220,10 @@ extension GateModel {
             setCommands(active, enabled: false)
         }
     }
-    private func setCommands(_ commands: [HomeCommand], enabled value: Bool) {
+    private func setCommands(_ commands: [HomeCommand], enabled value: Bool, remove: Bool = false) {
         var next = commandAvailability
         for command in commands {
-            next.setEnabled(value, for: command)
+            next.setEnabled(value, id: command.id, remove: remove)
             if !value { repetitions.cancelPending(command: command.id) }
             Diagnostics.shared.record("command.availability", info: ["command": command.id, "enabled": String(value)])
         }
@@ -2279,7 +2306,7 @@ extension GateModel {
     private var timedCommandKeys: Set<String> { timingOwnership.keys }
     private var timingOwnership: (keys: Set<String>, both: Set<String>) {
         let inputs = TimingInputs(enabled: commandTimingEnabled, settings: commandTiming,
-                                  hasLights: !lightPatterns.isEmpty, custom: customCommands)
+                                  hasLights: !lightActions.isEmpty, custom: customCommands)
         if let lastTiming, lastTiming.inputs == inputs { return (lastTiming.keys, lastTiming.both) }
         var keys = Self.builtInKeys
         if inputs.hasLights { keys.insert(MicLightAction.key) }
@@ -2440,7 +2467,8 @@ extension GateModel {
             cancelReplySpellings: phraseDictionaries[NotificationReplyCore.Commands.cancelReplySpellingKey],
             stopSpeakingSpellings: phraseDictionaries[NotificationReplyCore.Commands.stopSpeakingSpellingKey],
             alternateSpellings: similarPhrases,
-            openChatSpellings: phraseDictionaries[NotificationReplyCore.Commands.openChatSpellingKey])
+            openChatSpellings: phraseDictionaries[NotificationReplyCore.Commands.openChatSpellingKey],
+            disabledIDs: commandAvailability.disabledIDs)
         let customWords = Set(literalPhrases.map(PhraseMatcher.words))
         configuredNotificationChatPatterns = notificationReplies.settings.enabled
             ? configuredNotificationCommandForms.openChatForms.filter { !customWords.contains($0) }.map {
@@ -3157,7 +3185,7 @@ extension GateModel {
         (configuredPatterns[.showTranscriptionPhrase] ?? []).contains { customOwnsNewStockPhrase($0, slot: .showTranscriptionPhrase) }
     }
     var phrasePatterns: [PhrasePattern] {
-        PhraseSlot.allCases.flatMap { patterns(for: $0) } + activeSwitchInputCommands.map(\.pattern) + activeSpeakerCommands.map(\.pattern) + notificationChatPatterns + lightPatterns
+        PhraseSlot.allCases.flatMap { patterns(for: $0) } + activeSwitchInputCommands.map(\.pattern) + activeSpeakerCommands.map(\.pattern) + notificationChatPatterns + lightActions.map(\.pattern)
     }
     // Every phrase for an audio action, with the section that owns it, so the cue follows the match.
     private func patterns(for action: VoiceAudioPhrase) -> [(slot: PhraseSlot, pattern: PhrasePattern)] {
@@ -5420,7 +5448,7 @@ extension GateModel {
         if cancelPendingApps { cancelAppCommands() }
         listener.contextualPhrases = PhraseSlot.allCases.flatMap { patterns(for: $0).map(\.text) } + activeSpeakerCommands.map { $0.pattern.text }
             + activeSwitchInputCommands.map { $0.pattern.text }
-            + [NotificationReplyCore.Commands.replyPhrase, NotificationReplyCore.Commands.endReplyPhrase, NotificationReplyCore.Commands.cancelReplyPhrase, NotificationReplyCore.Commands.stopSpeakingPhrase, NotificationReplyCore.Commands.openChatPhrase]
+            + activeNotificationPhrases
         updateRecognitionWordHints()
         endPhrase.reset()
         standaloneWake.reset()
@@ -5437,6 +5465,12 @@ extension GateModel {
             }
         }
     }
+    private var activeNotificationPhrases: [String] {
+        NotificationReplyControl.allCases.compactMap {
+            let missingEnd = $0 == .reply && commandAvailability.disabledIDs.contains(NotificationReplyControl.end.spellingKey)
+            return missingEnd || commandAvailability.disabledIDs.contains($0.spellingKey) ? nil : $0.phrase
+        }
+    }
     private func updateRecognitionWordHints() {
         listener.nemotronEnglish = nemotronEnglish
         guard wordHintsEnabled else {
@@ -5445,8 +5479,7 @@ extension GateModel {
             return
         }
         let notificationPhrases = notificationReplies.settings.enabled
-            ? [NotificationReplyCore.Commands.replyPhrase, NotificationReplyCore.Commands.endReplyPhrase,
-               NotificationReplyCore.Commands.cancelReplyPhrase, NotificationReplyCore.Commands.stopSpeakingPhrase, NotificationReplyCore.Commands.openChatPhrase] : []
+            ? activeNotificationPhrases : []
         listener.recognitionWordHints = RecognitionWordHints.phrases(configuration: phraseConfiguration,
             enabledSlots: Set(PhraseSlot.allCases.filter { commandAvailability.isEnabled($0) }),
             speakerPrefixes: activeSpeakerCommands.isEmpty ? [] : SpeakerOutputSettings.lines(speakerOutputSettings.prefixes),
@@ -7280,9 +7313,10 @@ extension GateModel {
                               patterns: lightPatterns, directOnly: true, collectOccurrences: true,
                               utteranceEnded: utteranceEnded) {
             for occurrence in lightDetector.occurrences {
-                guard let index = occurrence.patternIndex, lightActions.indices.contains(index),
+                guard let index = occurrence.patternIndex, matchedLightActions.indices.contains(index),
                       !commandContext.claimedByApp(in: occurrence.words) else { continue }
-                let choice = lightActions[index]
+                let choice = matchedLightActions[index]
+                guard lightActions.contains(choice) else { continue }
                 let original = micLight.owner(for: choice.target)
                 starts.add(covering: occurrence.words) { [self] in
                     guard let original, micLight.owner(for: choice.target) == original, lightActions.contains(choice),
@@ -7290,26 +7324,42 @@ extension GateModel {
                             measuredFinalizationWait: occurrence.finalizationWait, repeatCounts: false,
                             startsAtOwner: true, repeatAction: { [weak self] in self?.finishCommand($0, .superseded) })
                     else { return }
-                    guard !micLight.busy, micLight.canUse(choice.target) else {
-                        finishCommand(step, .failedBeforeDispatch, detail: micLight.busy ?
-                            "Lights Action is still changing." : "No available light in this room.", hasDispatched: false)
+                    guard micLight.canUse(choice.target) else {
+                        finishCommand(step, .failedBeforeDispatch, detail: "The selected light isn’t available.", hasDispatched: false)
                         return
                     }
                     guard transferSpeech(step) else { return }
-                    Task { @MainActor [weak self] in
+                    micLight.enqueueSpeech(choice.target, owner: original, current: { [weak self] in
+                        guard let self else { return false }
+                        return !self.quitting && self.lightActions.contains(choice)
+                    }) { [weak self] result in
                         guard let self else { return }
-                        guard !self.quitting, self.micLight.owner(for: choice.target) == original else {
-                            self.finishCommand(step, .superseded, hasDispatched: false)
-                            return
+                        if case .source(let source, let desired) = choice.target {
+                            let stage: String
+                            switch result {
+                            case .confirmed: stage = "verified"
+                            case .unconfirmed: stage = "unconfirmed"
+                            case .notSent: stage = "not-sent"
+                            case .superseded: stage = "superseded"
+                            }
+                            Diagnostics.shared.record("lights.command", info: [
+                                "source": source.rawValue, "enabled": String(desired), "result": stage
+                            ])
                         }
-                        let changed = await self.micLight.apply(choice.target, requireMic: true)
+                        switch result {
+                        case .superseded: self.finishCommand(step, .superseded, hasDispatched: false); return
+                        case .notSent(let reason):
+                            self.finishCommand(step, .failedBeforeDispatch, detail: reason, hasDispatched: false)
+                            return
+                        case .confirmed, .unconfirmed: break
+                        }
                         let detail: String
                         if case .source(let source, _) = choice.target {
                             detail = self.lumaBeat.explanation(source.rawValue)
                         } else if choice.target.needsCompanion {
                             detail = self.lumaBeat.detail
                         } else { detail = self.micLight.status }
-                        self.finishCommand(step, changed ? .confirmed : .unknown, detail: detail)
+                        self.finishCommand(step, result == .confirmed ? .confirmed : .unknown, detail: detail)
                     }
                 }
             }

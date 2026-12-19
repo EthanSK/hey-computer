@@ -175,6 +175,74 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         XCTAssertFalse(evidence.active)
     }
 
+    @MainActor func testAReplyCannotKeepAPauseAliveAfterTheLastMatchedWord() {
+        let bridge = Bridge(), levels = VideoSpeechLevels(before: 0.002, after: 0.001)
+        let turn = VideoSpeechTurn(bridge)
+        var evidence = VideoSpeechDecision()
+        func frame(_ n: Int, nearby: Bool, word: Double?) {
+            if let word { evidence.heardWord(at: word) }
+            _ = evidence.observe(speaking: true, local: nearby, levels: levels, at: Double(n) / 10)
+            if !evidence.waitingForEndpoint { turn.observe(speaking: evidence.active, now: Double(n) / 10) }
+        }
+        for n in 1...63 { frame(n, nearby: true, word: n % 4 == 1 ? Double(n) / 10 : nil) }
+        XCTAssertEqual(bridge.acquisitions.count, 1)
+        XCTAssertEqual(bridge.renewals, bridge.acquisitions)
+        // Same final partial and pitch for the next 34 seconds.
+        for n in 64...410 { frame(n, nearby: true, word: 6.1) }
+        XCTAssertEqual(bridge.releases, bridge.acquisitions)
+        XCTAssertEqual(bridge.renewals.count, 1)
+        XCTAssertFalse(evidence.active)
+        frame(411, nearby: true, word: 41.1)
+        XCTAssertEqual(bridge.acquisitions.count, 2)
+        // Recognised playback words without nearby mic speech.
+        for n in 412...425 { frame(n, nearby: false, word: Double(n) / 10) }
+        XCTAssertEqual(bridge.releases, bridge.acquisitions)
+        XCTAssertFalse(evidence.active)
+        evidence.reset(at: 42.6, manualControl: true)
+        for n in 427...458 { frame(n, nearby: true, word: Double(n) / 10) }
+        XCTAssertEqual(bridge.acquisitions.count, 2)
+    }
+
+    func testAWordArrivingLateDuringContinuousSpeechDoesNotSplitTheTurn() {
+        var e = VideoSpeechDecision()
+        let levels = VideoSpeechLevels(before: 0.02, after: 0.01)
+        for tick in 24...49 {
+            if tick == 30 { e.heardWord(at: 2.44) }
+            if tick == 46 { e.heardWord(at: 4.20) }
+            let local = [25,28,29,34,35,37,38,39,40,41].contains(tick)
+            _ = e.observe(speaking: true, local: local, levels: levels, at: Double(tick) / 10)
+            XCTAssertEqual(e.active, (30...48).contains(tick), "Frame \(tick)")
+        }
+        e.heardWord(at: 5)
+        for tick in 50...74 {
+            _ = e.observe(speaking: true, local: true, levels: levels, at: Double(tick) / 10)
+        }
+        XCTAssertFalse(e.active, "Pitch without new words must expire")
+    }
+
+    func testAStreamGapCannotStandInForAQuietEndpoint() {
+        var e = VideoSpeechDecision()
+        let levels = VideoSpeechLevels(before: 0.02, after: 0.01)
+        e.heardWord(at: 1)
+        XCTAssertEqual(e.observe(speaking: true, local: true, levels: levels, at: 1), .nearby)
+        e.interrupt(at: 1.1)
+        e.interrupt(at: 3)
+        XCTAssertTrue(e.waitingForEndpoint)
+        for n in 51...57 { _ = e.observe(speaking: true, local: true, levels: levels, at: Double(n) / 10) }
+        XCTAssertTrue(e.waitingForEndpoint)
+        for n in 68...78 { _ = e.observe(speaking: true, local: true, levels: levels, at: Double(n) / 10) }
+        XCTAssertTrue(e.waitingForEndpoint)
+        _ = e.observe(speaking: true, local: true, levels: levels, at: 8.0)
+        XCTAssertFalse(e.waitingForEndpoint)
+        XCTAssertFalse(e.active)
+        e.heardWord(at: 8.1)
+        XCTAssertEqual(e.observe(speaking: true, local: true, levels: levels, at: 8.1), .nearby)
+        e.reset(at: 8.2, manualControl: true)
+        e.interrupt(at: 8.3)
+        e.heardWord(at: 8.4)
+        XCTAssertEqual(e.observe(speaking: true, local: true, levels: levels, at: 8.4), .manual)
+    }
+
     func testRecognitionClockRejectsRevisionsAndGaps() {
         var clock = VideoSpeechWords()
         XCTAssertNil(clock.observe([], inputTime: 1, capturedAt: 100))
@@ -226,6 +294,11 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
             monitor.observe(levels: .init(before: 0.04, after: 0.01), reason: .nearby, at: Double(i) / 10)
         }
         XCTAssertEqual(monitor.reduction, 50)
+        let live = monitor.diagnostics(now: 16)
+        XCTAssertEqual(live["beforeDbFS"] as? Int, -14)
+        XCTAssertEqual(live["afterDbFS"] as? Int, -20)
+        XCTAssertEqual(live["reductionPercent"] as? Int, 50)
+        XCTAssertNil(monitor.diagnostics(now: 17)["afterDbFS"])
         XCTAssertLessThanOrEqual(monitor.points.count, 101)
         monitor.bridgeResult(.unconfirmed)
         XCTAssertTrue(monitor.paused.isEmpty)
@@ -238,6 +311,8 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         monitor.observe(levels: .init(before: 0.04, after: 0.04), reason: .nearby, at: 20)
         XCTAssertNil(monitor.reduction)
         XCTAssertTrue(monitor.paused.isEmpty)
+        XCTAssertNil(monitor.diagnostics(now: 20)["afterDbFS"])
+        XCTAssertNil(monitor.diagnostics(now: 20)["reductionPercent"])
         monitor.reset(running: false, reducing: true)
         XCTAssertTrue(monitor.points.isEmpty)
     }
@@ -288,6 +363,13 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
             try await capture("reopened", view)
             XCTAssertEqual(view.fittingSize.height, height, accuracy: 1)
             try await capture("graph", NSHostingView(rootView: VideoSpeechChart(model: model, monitor: monitor)))
+            let bypass = VideoSpeechMonitor()
+            bypass.reset(running: true, reducing: false)
+            for i in 0...100 {
+                let level = Float(0.001 + 0.0008 * cos(Double(i)*0.45))
+                bypass.observe(levels: .init(before: level, after: level), reason: .waitingForWords, at: start + Double(i) / 10)
+            }
+            try await capture("bypass", NSHostingView(rootView: VideoLevelPlot(monitor: bypass).padding(16)))
         }
     }
 }

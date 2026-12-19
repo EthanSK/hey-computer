@@ -665,7 +665,7 @@ struct HelloChatApp: App {
                     .help("Open GitHub to look for a known issue or report a new one.")
             }
         }
-        Window("Mac audio reduction", id: VideoSpeechMonitor.windowID) {
+        Window(VideoSpeechMonitor.title, id: VideoSpeechMonitor.windowID) {
             VideoSpeechChart(model: model, monitor: model.videoMonitor)
                 .modifier(SettingsPalette())
                 .background(InitialWindowPlacement())
@@ -1960,8 +1960,11 @@ struct PhraseFields: View, Equatable {
         self.origin = origin; self.editor = model.commandEditor
         self.extensionAvailability = integration == nil ? nil : model.commandAvailability
         self.showSwitches = (integration?.commands.count ?? 0) > 1
-        self.visibleGroups = integration?.commands ?? PhraseSlot.settingsGroups(slots).compactMap { $0.first.flatMap(HomeCommand.containing) }
-            .filter { model.isCommandListed($0, on: origin) }
+        let listed = integration?.commands ?? PhraseSlot.settingsGroups(slots).compactMap { $0.first.flatMap(HomeCommand.containing) }
+        self.visibleGroups = listed.filter { command in
+            if integration != nil { return !model.commandAvailability.removedIDs.contains(command.id) }
+            return model.isCommandListed(command, on: origin)
+        }
         self.inputMicrophones = slots.contains(.switchInputPhrase) ? SwitchInputCaption.microphones(model.switchInputNamedMicrophones) : nil
     }
     static func == (lhs: Self, rhs: Self) -> Bool {

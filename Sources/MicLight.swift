@@ -84,6 +84,18 @@ struct MicLightAction: Equatable {
         }
     }
     static let key = "micLight"
+    // All aliases and discovered room names share their semantic command.
+    var builtInID: String {
+        let suffix: String
+        switch target {
+        case .resume: suffix = "resume"
+        case .pause: suffix = "pause"
+        case .off: suffix = words.lowercased().hasPrefix("stop ") ? "pause" : "off"
+        case .all, .room: suffix = "room"
+        case .source(let source, let on): suffix = source.rawValue + (on ? ".on" : ".off")
+        }
+        return Self.key + "." + suffix
+    }
     // Keep partials such as “Start Lights Action Codex” open for “voice”.
     // Derive this from the command names, so a room called Codex is still complete.
     private static let sourcePrefixes: Set<String> = {
@@ -567,25 +579,74 @@ struct MicLightHelper {
         watcher.resume()
         onCommandsChanged?()
     }
+    enum Delivery: Equatable {
+        case confirmed, superseded, notSent(String), unconfirmed
+    }
+
+    private var spokenTail: Task<Void, Never>?
+    private var spokenTicket = 0
+
+    // Ethan: “Stop Lights Action music. Open Lights Action.” Only lighting
+    // writes line up here. A separate app or playback command stays independent.
+    @discardableResult
+    func enqueueSpeech(_ target: MicLightAction.Target, owner: Owner,
+                       before deadline: Double = Date().timeIntervalSince1970 + 10,
+                       current: @escaping @MainActor () -> Bool,
+                       finish: @escaping @MainActor (Delivery) -> Void) -> Task<Void, Never> {
+        let previous = spokenTail, revision = bridge?.manualRevision
+        spokenTicket &+= 1
+        let ticket = spokenTicket
+        let task = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self else { return }
+            defer { if ticket == self.spokenTicket { self.spokenTail = nil } }
+            guard !Task.isCancelled, self.owner(for: target) == owner, current(),
+                  self.bridge?.manualRevision == revision else { finish(.superseded); return }
+            guard Date().timeIntervalSince1970 < deadline else {
+                finish(.notSent("The command expired before Lights Action was ready.")); return
+            }
+            if target.needsCompanion {
+                finish(await self.applySwitch(target, before: deadline, current: current))
+            } else {
+                let changed = await self.apply(target, before: deadline, requireMic: true)
+                finish(changed ? .confirmed : .unconfirmed)
+            }
+        }
+        spokenTail = task
+        return task
+    }
+
+    private func applySwitch(_ target: MicLightAction.Target, before deadline: Double,
+                             current: @MainActor () -> Bool) async -> Delivery {
+        guard shared, !busy, let bridge, let sharedProcess, sharedProcess == bridge.instance,
+              bridge.pending.isEmpty else { return .notSent("Lights Action isn’t ready.") }
+        let limit = min(deadline, Date().timeIntervalSince1970 + 10)
+        let revision = bridge.manualRevision
+        let read = await bridge.statusForSpeech(before: limit)
+        guard !Task.isCancelled, current(), sharedProcess == self.sharedProcess,
+              bridge.instance == sharedProcess, revision == bridge.manualRevision,
+              bridge.pending.isEmpty else { return .superseded }
+        guard read.state == .confirmed, let report = bridge.report else {
+            return .notSent(read.message ?? "Couldn’t read the Lights Action settings.")
+        }
+        guard report.available, report.updating != true, !busy else {
+            return .notSent(report.updating == true || busy ? "Lights Action is still updating." : report.status)
+        }
+        if case .source(let source, let wanted) = target {
+            // Repeating Off while paused must not rewrite the saved resume list.
+            guard source.value(in: report) != wanted else { return .confirmed }
+            let changed = await sharedChange([source.rawValue:wanted], before: limit)
+            return changed ? .confirmed : .unconfirmed
+        }
+        busy = true
+        defer { busy = false }
+        let changed = await bridge.setLightingPaused(target == .pause, from: report, before: limit)
+        return changed ? .confirmed : .unconfirmed
+    }
+
     @discardableResult func apply(_ target: MicLightAction.Target, before deadline: Double = .infinity, requireMic: Bool = false) async -> Bool {
         if target.needsCompanion {
-            guard shared, !busy, let bridge, let sharedProcess, sharedProcess == bridge.instance,
-                  bridge.pending.isEmpty else { return false }
-            let limit = min(deadline, Date().timeIntervalSince1970 + 10)
-            let current = await bridge.send("status", before: limit)
-            guard current.state == .confirmed, let report = bridge.report,
-                  report.available, report.updating != true, !Task.isCancelled,
-                  sharedProcess == self.sharedProcess, bridge.instance == sharedProcess,
-                  bridge.pending.isEmpty else { return false }
-            if case .source(let source, let wanted) = target {
-                // Repeating Off while paused must not rewrite the saved resume list.
-                guard source.value(in: report) != wanted else { return true }
-                return await sharedChange([source.rawValue:wanted], before: limit)
-            }
-            guard !busy else { return false }
-            busy = true
-            defer { busy = false }
-            return await bridge.setLightingPaused(target == .pause, from: report, before: limit)
+            return await applySwitch(target, before: deadline, current: { true }) == .confirmed
         }
         if shared {
             var fields = [String:Any]()

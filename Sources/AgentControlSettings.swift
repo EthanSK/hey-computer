@@ -217,10 +217,14 @@ extension HAgentControl {
             guard model.commandTiming.loadValid else { throw HControlFailure.conflict("Command timing settings couldn’t be read.") }
             model.setCommandTimingMode(mode, key: key)
         }
-        write("settings.commandEnabled", ["command": .oneOf(HomeCommand.all.map(\.id)), "enabled": .bool]) { [model] request in
-            guard let command = HomeCommand.all.first(where: { $0.id == request.string("command") }),
+        write("settings.commandEnabled", ["command": .oneOf(CommandSection.allBuiltIns.map(\.id)), "enabled": .bool]) { [model] request in
+            guard let item = CommandSection.allBuiltIns.first(where: { $0.id == request.string("command") }),
                   let enabled = request.arguments["enabled"] as? Bool else { throw HControlFailure.invalid("Choose a command and whether it is enabled.") }
-            model.setCommandEnabled(enabled, command: command)
+            if let command = HomeCommand.all.first(where: { $0.id == item.id }) {
+                model.setCommandEnabled(enabled, command: command)
+            } else {
+                model.setBuiltIn(item, enabled: enabled)
+            }
         }
         write("settings.repeat", ["command": .oneOf(repeats), "enabled": .bool]) { request in
             if let enabled = request.arguments["enabled"] as? Bool { CommandRepetition.setEnabled(enabled, command: request.string("command")) }
@@ -416,7 +420,10 @@ extension HAgentControl {
                 return item
             },
             "switchInputNamedIssue": model.switchInputNamedIssue as Any? ?? NSNull(),
-            "commands": Dictionary(uniqueKeysWithValues: HomeCommand.all.map { ($0.id, model.commandAvailability.isEnabled($0)) }),
+            "commands": Dictionary(uniqueKeysWithValues: CommandSection.allBuiltIns.map {
+                ($0.id, !model.commandAvailability.disabledIDs.contains($0.id))
+            }),
+            "removedBuiltInCommands": model.commandAvailability.removedIDs.sorted(),
             "commandPluralsEnabled": model.commandPluralsEnabled,
             "pluralOverrides": Dictionary<String, Bool>(uniqueKeysWithValues: CommandPlurals.eligible.compactMap { command in
                 model.commandPlurals.choice(for: command).map { (command.id, $0) }

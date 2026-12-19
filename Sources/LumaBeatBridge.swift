@@ -90,6 +90,8 @@ struct LumaBeatReport: Codable, Equatable {
     @Published private(set) var pending = [String:Bool]()
     @Published private(set) var errors = [String:String]()
     private var currentChange: Task<Void, Never>?
+    private(set) var manualRevision = 0
+    private var readingStatus = false
     private var waiting = [CheckedContinuation<Void, Never>]()
     // Retain the process behind the last report only as a target. run()
     // still checks identity, path, signature and deadline on every request.
@@ -302,6 +304,7 @@ struct LumaBeatReport: Codable, Equatable {
     // sends a snapshot of the other one, even if both were clicked together.
     @discardableResult func change(_ key: String, to value: Bool) -> Task<Void,Never>? {
         guard ["mic","music","replies"].contains(key), pending[key] == nil, let host = instance else { return nil }
+        manualRevision &+= 1
         let previous = currentChange, epoch = generation
         let deadline = Date().timeIntervalSince1970 + 10
         errors[key] = nil
@@ -318,6 +321,22 @@ struct LumaBeatReport: Codable, Equatable {
         }
         currentChange = task
         return task
+    }
+
+    // Home periodically asks for status. Yield to that *read*, then take a
+    // fresh snapshot under the original deadline. Never repeat a write or
+    // cross a companion restart or a newer manual choice. — GPT-6.3 Astra
+    func statusForSpeech(before deadline: Double) async -> HControlOutcome {
+        let epoch = generation, host = instance, revision = manualRevision
+        while busy && readingStatus && pending.isEmpty && !Task.isCancelled &&
+                Date().timeIntervalSince1970 < deadline {
+            await withCheckedContinuation { waiting.append($0) }
+        }
+        guard !Task.isCancelled, epoch == generation, host != nil, instance == host,
+              revision == manualRevision, pending.isEmpty else {
+            return .init(.conflict, message: "Lights Action changed before the command could run.")
+        }
+        return await send("status", before: deadline)
     }
 
     // Read back even an uncertain write. Never replay a write, or turn another
@@ -404,9 +423,11 @@ struct LumaBeatReport: Codable, Equatable {
                 return .init(.invalid, message: "Use a room ID from the Lights Action app or all.")
             }
         }
+        readingStatus = operation == "status" || operation == "rooms"
         busy = true
         let epoch = generation
         defer {
+            readingStatus = false
             busy = false
             let readers = waiting
             waiting.removeAll()

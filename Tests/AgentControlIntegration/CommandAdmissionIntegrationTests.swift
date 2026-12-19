@@ -457,6 +457,36 @@ import XCTest
         _ = await model.commandFixtureTeardown()
     }
 
+    func testLightChainNeverTurnsIntoAPlaybackCommandOrWholeAppPause() async throws {
+        let model = try model(Effects(), timing: true)
+        var runs: [String] = []
+        var targets: [MicLightAction.Target] = []
+        XCTAssertTrue(model.recordCommandFixtureDispatch { [weak model] action, _, _ in
+            runs.append(action)
+            if action == MicLightAction.key, targets.isEmpty { targets = model?.fixtureLightTargets ?? [] }
+        })
+        _ = try XCTUnwrap(model.armCommandFixtureIsolation())
+        model.soundEffects = false
+        model.commandFixtureRunningModel(.nemotron560)
+        model.fixtureLightSwitches(LumaBeatBridge { _,_ in
+            XCTFail("No live light operation"); throw LumaBeatBridge.Failure.unavailable
+        })
+        let speech = "stop lights action music start lights action microphone"
+        let spans: [SpeechOccurrenceTimings.Span] = speech.split(separator: " ").enumerated().map { i, w in
+            (String(w), 1 + Double(i) * 0.15, 1.12 + Double(i) * 0.15)
+        }
+        let end = try XCTUnwrap(spans.last).end + 0.36
+        let now = Diagnostics.now
+        for first in [true,false] {
+            XCTAssertTrue(model.commandFixtureFrame(speech, reset: first, timings: spans, finalized: !first,
+                capturedAt: now, inputAudioTime: end, liveDeadline: now + 3, nativeCustomGrouping: true, audioTime: end))
+        }
+        await model.commandFixtureEndingTask?.value
+        XCTAssertEqual(runs, [MicLightAction.key, MicLightAction.key])
+        XCTAssertEqual(targets, [.source(.music,false),.source(.mic,true)])
+        _ = await model.commandFixtureTeardown()
+    }
+
     func testSpokenLightSpecificSourceWaitsForItsLastWord() async throws {
         for timing in [true, false] {
             let model = try model(Effects(), timing: timing)

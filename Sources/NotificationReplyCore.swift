@@ -66,12 +66,15 @@ struct NotificationReplyCore {
         fileprivate let replyWordCounts: [Int], endWordCounts: [Int], stopSpeakingWordCounts: [Int]
         private let replyIndex: [Int: Set<[String]>], endIndex: [Int: Set<[String]>], cancelIndex: [Int: Set<[String]>], stopSpeakingIndex: [Int: Set<[String]>]
 
-        init(replySpellings: [String]? = nil, endReplySpellings: [String]? = nil, cancelReplySpellings: [String]? = nil, stopSpeakingSpellings: [String]? = nil, alternateSpellings: Bool = true, openChatSpellings: [String]? = nil) {
-            replyForms = Self.forms(Self.replyPhrase, alternateSpellings ? replySpellings ?? Self.defaultReplySpellings : [])
-            endReplyForms = Self.forms(Self.endReplyPhrase, alternateSpellings ? endReplySpellings ?? Self.defaultEndReplySpellings : [])
-            cancelReplyForms = Self.forms(Self.cancelReplyPhrase, alternateSpellings ? cancelReplySpellings ?? Self.defaultCancelReplySpellings : [])
-            stopSpeakingForms = Self.forms(Self.stopSpeakingPhrase, alternateSpellings ? stopSpeakingSpellings ?? Self.defaultStopSpeakingSpellings : [])
-            openChatForms = Self.forms(Self.openChatPhrase, alternateSpellings ? openChatSpellings ?? Self.defaultOpenChatSpellings : [])
+        init(replySpellings: [String]? = nil, endReplySpellings: [String]? = nil, cancelReplySpellings: [String]? = nil, stopSpeakingSpellings: [String]? = nil, alternateSpellings: Bool = true, openChatSpellings: [String]? = nil, disabledIDs: Set<String> = []) {
+            // A dictated reply needs an explicit spoken finish. Keep typing
+            // independent and never accept speech that cannot be submitted.
+            replyForms = disabledIDs.contains(Self.replySpellingKey) || disabledIDs.contains(Self.endReplySpellingKey)
+                ? [] : Self.forms(Self.replyPhrase, alternateSpellings ? replySpellings ?? Self.defaultReplySpellings : [])
+            endReplyForms = disabledIDs.contains(Self.endReplySpellingKey) ? [] : Self.forms(Self.endReplyPhrase, alternateSpellings ? endReplySpellings ?? Self.defaultEndReplySpellings : [])
+            cancelReplyForms = disabledIDs.contains(Self.cancelReplySpellingKey) ? [] : Self.forms(Self.cancelReplyPhrase, alternateSpellings ? cancelReplySpellings ?? Self.defaultCancelReplySpellings : [])
+            stopSpeakingForms = disabledIDs.contains(Self.stopSpeakingSpellingKey) ? [] : Self.forms(Self.stopSpeakingPhrase, alternateSpellings ? stopSpeakingSpellings ?? Self.defaultStopSpeakingSpellings : [])
+            openChatForms = disabledIDs.contains(Self.openChatSpellingKey) ? [] : Self.forms(Self.openChatPhrase, alternateSpellings ? openChatSpellings ?? Self.defaultOpenChatSpellings : [])
             replyIndex = Dictionary(grouping: replyForms, by: \.count).mapValues { Set($0) }
             endIndex = Dictionary(grouping: endReplyForms, by: \.count).mapValues { Set($0) }
             cancelIndex = Dictionary(grouping: cancelReplyForms, by: \.count).mapValues { Set($0) }
@@ -253,8 +256,13 @@ struct NotificationReplyCore {
         return cancelCandidate ? .cancel : .end
     }
     // Promise dismissal only while this attempt owns an eligible listener phase. — GPT-6.1 Sol
+    var canSayReply: Bool { replyEnabled && spokenInputAvailable && !commands.replyForms.isEmpty }
+    var finishInstructions: String {
+        if commands.cancelReplyForms.isEmpty { return "Say “\(Commands.endReplyPhrase)” to send." }
+        return Commands.finishHint
+    }
     var canSayStopSpeaking: Bool {
-        spokenInputAvailable && ((phase == .announcing && stopSpeaking) || [.waiting, .composing].contains(phase))
+        !commands.stopSpeakingForms.isEmpty && spokenInputAvailable && ((phase == .announcing && stopSpeaking) || [.waiting, .composing].contains(phase))
     }
     var ownerLeaseExpiresUptime: Double? {
         manualFinish && phase == .composing ? ownerSeenAt.map { $0 + Self.ownerLeaseSeconds } : nil

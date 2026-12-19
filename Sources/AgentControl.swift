@@ -78,6 +78,7 @@ import Foundation
                 "activeDisplays": model.dock.activeDisplays, "listeningCheck": model.listeningCheck,
                 "listeningOverride": model.manualListeningEnabled ? "on" : model.manualListeningOff ? "off" : "none",
                 "startupCommandStatus": model.startupCommandStatus,
+                "videoSpeech": model.videoMonitor.diagnostics(now: ProcessInfo.processInfo.systemUptime),
                 "recognitionRunning": model.detectionRunning, "dockedDisplays": model.dock.externalDisplays, "onPower": model.dock.onPower,
                 "inputNoiseReduction": model.inputNoiseReductionState.diagnostics.merging([
                     "requested": model.inputNoiseReductionEnabled, "waitingForAction": model.inputNoiseReductionWaiting]) { _, new in new },

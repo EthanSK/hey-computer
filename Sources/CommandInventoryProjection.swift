@@ -157,9 +157,9 @@ import Foundation
     private func inventoryNotifications() -> [CommandInventory.Row] {
         typealias Commands = NotificationReplyCore.Commands
         let forms = notificationReplies.commandForms()
-        let enabled = notificationReplies.settings.enabled
-        let state = !enabled ? "disabled" : forms.hasConflictingFinishes ? "conflict" : "active"
         func command(_ key: String, _ title: String, _ stock: [String], _ values: [[String]]) -> CommandInventory.Row {
+            let enabled = notificationReplies.settings.enabled && !commandAvailability.disabledIDs.contains(key)
+            let state = !enabled || values.isEmpty ? "disabled" : forms.hasConflictingFinishes ? "conflict" : "active"
             let saved = phraseDictionaries[key]
             let form = CommandInventory.Form(role: "primary", text: title, issue: state == "active" ? nil : state,
                 spellingSource: saved == nil ? "default" : "saved", configuredSpellings: saved ?? stock,

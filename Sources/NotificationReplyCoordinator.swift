@@ -61,6 +61,7 @@ import Foundation
         var typingError: String?
         var canSayReply = true
         var canOpenChat = false
+        var finishInstructions = NotificationReplyCore.Commands.finishHint
     }
     /// What the panel may say about the browser video during an accepted reply. Ethan asked for the
     /// video to stay paused while he replies. Only an owner holding Agent Flow Bridge's actual receipt
@@ -817,7 +818,7 @@ import Foundation
                 "instance": instance.uuidString.lowercased(), "statusFile": files.path(session.event).path,
                 "phase": session.core.phase.rawValue, "reason": session.core.reason, "releaseRequested": session.core.releaseRequested,
                 "releaseAcknowledged": session.releaseAcknowledged, "replyAccepted": session.core.acceptedControls.contains(.reply),
-                "canSayReply": session.core.replyEnabled && session.core.spokenInputAvailable,
+                "canSayReply": session.core.canSayReply,
                 "manualFinish": session.core.manualFinish,
                 "stopSpeaking": session.core.stopSpeaking,
                 "ownerLeaseSeconds": NotificationReplyCore.ownerLeaseSeconds,
@@ -960,7 +961,8 @@ import Foundation
             replyAccepted: accepted, manualFinish: session.core.manualFinish, confirmingFinish: session.core.confirmingFinish, media: session.media,
             canTypeReply: session.core.canBeginTyping && session.origin != nil && session.lease.valid,
             typingReply: session.core.typingReply, canSubmitTypedReply: session.core.canSubmitTypedReply && session.typingError == nil,
-            typingError: session.typingError, canSayReply: session.core.replyEnabled && session.core.spokenInputAvailable, canOpenChat: true))
+            typingError: session.typingError, canSayReply: session.core.canSayReply, canOpenChat: true,
+            finishInstructions: session.core.finishInstructions))
     }
     private func startTimer() {
         guard timer == nil else { return }

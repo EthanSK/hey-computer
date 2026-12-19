@@ -188,8 +188,83 @@ struct CommandsHeading: View {
     }
 }
 
+// Ethan’s “remove the pre-installed commands” is reversible. These are
+// references to the existing owners, never copies of phrases or settings.
+struct BuiltInCommand: Identifiable, Equatable {
+    let id: String
+    let title: String
+    init(id: String, title: String) { self.id = id; self.title = title }
+    init(_ command: HomeCommand) { self.init(id: command.id, title: command.title) }
+}
+
+extension CommandSection {
+    private static let builtinGroups: [String: [BuiltInCommand]] = {
+        var rows = [String: [BuiltInCommand]]()
+        for group in MacCommandGroup.allCases { rows[group.id] = group.commands.map(BuiltInCommand.init) }
+        for group in HomeIntegration.allCases { rows[group.id] = group.commands.map(BuiltInCommand.init) }
+        rows[notifications.id] = NotificationReplyControl.allCases.map {
+            BuiltInCommand(id: $0.spellingKey, title: $0.title)
+        }
+        var seen = Set<String>()
+        let lights = MicLightAction.switches + MicLightAction.commands([], reserved: [], shared: true)
+        rows[lighting.id] = lights.compactMap { action in
+            let id = action.builtInID
+            guard seen.insert(id).inserted else { return nil }
+            return BuiltInCommand(id: id, title: action.target == .all ? "Set Lights Action room" : action.words)
+        }
+        return rows
+    }()
+
+    static let allBuiltIns = choices.flatMap(\.builtIns)
+    var builtIns: [BuiltInCommand] { Self.builtinGroups[id] ?? [] }
+}
+
+struct BuiltInCommandMenu: View {
+    let section: CommandSection
+    let model: GateModel
+    let availability: CommandAvailability
+    let reveal: () -> Void
+    private func action(_ item: BuiltInCommand, restore: Bool) -> some View {
+        Button {
+            model.setBuiltIn(item, enabled: restore)
+            if restore { reveal() }
+        } label: {
+            Label(item.title, systemImage: restore ? "arrow.uturn.backward" : "minus.circle")
+        }
+        .accessibilityIdentifier((restore ? "restore." : "remove.") + item.id)
+        .help(restore ? "Listen for this command again with its saved phrases and settings." : "Stop listening for this command. You can restore it here.")
+    }
+
+    var body: some View {
+        let hidden = HomeIntegration(rawValue: section.id) == nil ? availability.disabledIDs : availability.removedIDs
+        let removed = section.builtIns.filter { hidden.contains($0.id) }
+        let active = section.builtIns.filter { !hidden.contains($0.id) }
+        let title = removed.isEmpty ? "Manage built-in commands" : "Restore commands (\(removed.count))"
+        Menu {
+            if !removed.isEmpty {
+                SwiftUI.Section("Restore command") {
+                    ForEach(removed) { item in action(item, restore: true) }
+                }
+            }
+            if !active.isEmpty {
+                SwiftUI.Section("Remove command") {
+                    ForEach(active) { item in action(item, restore: false) }
+                }
+            }
+        } label: {
+            Image(systemName: removed.isEmpty ? "ellipsis.circle" : "arrow.uturn.backward.circle")
+                .font(.system(size: 15)).frame(width: 24, height: 24).contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help(removed.isEmpty ? "Remove built-in commands from this group. Your settings are kept." : "Restore or remove built-in commands in this group.")
+        .accessibilityLabel(title + " in " + section.title)
+        .accessibilityIdentifier("builtIns." + section.id)
+    }
+}
+
 struct ExtensionGroup<Label: View, Controls: View, Content: View>: View {
     let section: CommandSection
+    var manager: GateModel? = nil
     @Environment(\.customCommandContext) private var custom
     @ViewBuilder let label: () -> Label
     @ViewBuilder let controls: () -> Controls
@@ -217,6 +292,11 @@ struct ExtensionGroup<Label: View, Controls: View, Content: View>: View {
                 .accessibilityIdentifier("disclosure." + section.id)
                 .help(expanded ? "Hide this group without turning anything off." : "Show the commands and settings in this group.")
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                if let manager, !section.builtIns.isEmpty {
+                    BuiltInCommandMenu(section: section, model: manager, availability: manager.commandAvailability) {
+                        expanded = true
+                    }
+                }
                 if let custom {
                     Button {
                         custom.open(section, nil)
@@ -278,7 +358,7 @@ struct VideoSpeechSetting: View {
                     openWindow(id: VideoSpeechMonitor.windowID)
                 }
                 .accessibilityIdentifier("videoSpeechGraph")
-                .help("Compare the microphone level before and after reducing Mac audio. See when speech pauses a video.")
+                .help("See what the filter removes from your microphone and when speech pauses a video.")
                 if model.nearbyVoiceDetected {
                     Label("Voice detected", systemImage: "waveform").font(.caption)
                 }
@@ -299,19 +379,22 @@ private struct IntegrationRow: View, Equatable {
             && lhs.conflict == rhs.conflict && lhs.fields == rhs.fields
     }
     var body: some View {
-        let commands = group.commands
+        let commands = group.commands.filter { !availability.removedIDs.contains($0.id) }
         let count = commands.filter(availability.isEnabled).count
         let summary = count > 0 && count < commands.count ? "\(count) of \(commands.count) commands on. " : ""
-        ExtensionGroup(section: group.section) {
+        ExtensionGroup(section: group.section, manager: model) {
             ExtensionLabel(symbol: group.symbol, title: group.title, detail: summary + group.detail)
         } controls: {
             Toggle(group.title, isOn: Binding(get: { count > 0 }, set: { model.setIntegration(group, enabled: $0) }))
                 .labelsHidden().toggleStyle(.switch)
-                .help("Turn built-in commands on or off. Your custom commands stay available.")
+                .disabled(commands.isEmpty)
+                .help(commands.isEmpty ? "Restore a command from this group’s menu first." : "Turn this group on or off. Removed commands stay removed.")
                 .accessibilityIdentifier("extension." + group.id)
         } content: {
             if group == .audio {
-                SpeakerOutputCommandRow(model: model, origin: .home)
+                if !availability.removedIDs.contains(HomeCommand.speakerOutput.id) {
+                    SpeakerOutputCommandRow(model: model, origin: .home)
+                }
                 if count > 0, let phrase = conflict {
                     Label("\(HomeCommand.speakerOutput.title) is off because another command already uses “\(phrase)”.", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.red).accessibilityIdentifier("speakerOutputConflict")
@@ -337,7 +420,7 @@ struct MacCommands: View {
     var body: some View {
         ForEach(MacCommandGroup.allCases) { group in
             let slots = group.commands.filter { model.isCommandListed($0, on: .home) }.flatMap(\.slots)
-            ExtensionGroup(section: group.section) {
+            ExtensionGroup(section: group.section, manager: model) {
                 ExtensionLabel(symbol: group.symbol, title: group.title)
             } controls: {
                 EmptyView()
@@ -356,7 +439,7 @@ private struct LightingCommands: View {
     let model: GateModel
     let actions: [MicLightAction]
     var body: some View {
-        ExtensionGroup(section: .lighting) {
+        ExtensionGroup(section: .lighting, manager: model) {
             ExtensionLabel(symbol: "lightbulb.2", title: CommandSection.lighting.title,
                 detail: "Say “Open Lights Action” to show the app. The built-in microphone light needs a Philips Hue Bridge, lights and Node.js.")
         } controls: {

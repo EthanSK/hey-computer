@@ -552,19 +552,41 @@ struct HomeCommand: Identifiable, Equatable {
 // Store only disabled identities; missing and future commands stay enabled without rewriting phrases or editor values. — GPT-6.1 Sol
 struct CommandAvailability: Equatable {
     static let preferenceKey = "disabledCommands"
+    // A group switch is temporary. “Remove” additionally hides the row.
+    // Only disabledIDs controls recognition. Store the display annotation
+    // with that record so an older app still knows not to listen.
+    private static let hiddenPrefix = "removedFromHome:"
+    private(set) var removedIDs = Set<String>()
     private(set) var disabledIDs: Set<String>
     init(disabledIDs: Set<String> = []) { self.disabledIDs = disabledIDs }
     static func load(from defaults: UserDefaults = .standard) -> Self {
-        .init(disabledIDs: Set(defaults.stringArray(forKey: preferenceKey) ?? []))
+        let stored = defaults.stringArray(forKey: preferenceKey) ?? []
+        var value = Self(disabledIDs: Set(stored.filter { !$0.hasPrefix(hiddenPrefix) }))
+        value.removedIDs = Set(stored.filter { $0.hasPrefix(hiddenPrefix) }.map {
+            String($0.dropFirst(hiddenPrefix.count))
+        }).intersection(value.disabledIDs)
+        return value
     }
     func save(to defaults: UserDefaults = .standard) {
         if disabledIDs.isEmpty { defaults.removeObject(forKey: Self.preferenceKey) }
-        else { defaults.set(disabledIDs.sorted(), forKey: Self.preferenceKey) }
+        else {
+            let annotations = removedIDs.map { Self.hiddenPrefix + $0 }
+            defaults.set((disabledIDs.sorted() + annotations).sorted(), forKey: Self.preferenceKey)
+        }
     }
     func isEnabled(_ command: HomeCommand) -> Bool { !disabledIDs.contains(command.id) }
     func isEnabled(_ slot: PhraseSlot) -> Bool { !slot.isRetiredWindowPreset && (HomeCommand.containing(slot).map(isEnabled) ?? true) }
     mutating func setEnabled(_ value: Bool, for command: HomeCommand) {
-        if value { disabledIDs.remove(command.id) } else { disabledIDs.insert(command.id) }
+        setEnabled(value, id: command.id)
+    }
+    mutating func setEnabled(_ value: Bool, id: String, remove: Bool = false) {
+        if value {
+            disabledIDs.remove(id)
+            removedIDs.remove(id)
+        } else {
+            disabledIDs.insert(id)
+            if remove { removedIDs.insert(id) }
+        }
     }
 }
 

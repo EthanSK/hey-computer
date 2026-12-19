@@ -85,6 +85,10 @@ struct NotificationReplySettingsSection: View {
     var rejectionWords: ((NotificationReplyControl) -> Binding<CommandRejectionWords.Entry>)? = nil
     var rejectionLoadValid = true
     var onHome = false
+    var manager: GateModel? = nil
+    private var availableControls: [NotificationReplyControl] {
+        NotificationReplyControl.allCases.filter { manager?.commandAvailability.disabledIDs.contains($0.spellingKey) != true }
+    }
 
     // Both windows present the same reply commands and write through the same bindings. — GPT-6.3 Astra
     static func live(model: GateModel, onHome: Bool = false) -> Self {
@@ -100,7 +104,7 @@ struct NotificationReplySettingsSection: View {
                     rejectionWords: { control in
                         Binding(get: { model.commandRejectionWords.entry(for: control.spellingKey) },
                                 set: { model.setCommandRejectionWords($0, key: control.spellingKey) })
-                    }, rejectionLoadValid: model.commandRejectionWords.loadValid, onHome: onHome)
+                    }, rejectionLoadValid: model.commandRejectionWords.loadValid, onHome: onHome, manager: model)
     }
 
     // Owned by the section, which stays in place, rather than by the row it edits.
@@ -110,15 +114,19 @@ struct NotificationReplySettingsSection: View {
     var body: some View {
         Group {
             if onHome {
-                ExtensionGroup(section: .notifications) {
+                ExtensionGroup(section: .notifications, manager: manager) {
                     ExtensionLabel(symbol: "bubble.left", title: CommandSection.notifications.title, detail: "Requires Agent Bridge and spoken Codex notifications. Connect power and an external display and turn on listening.")
                 } controls: {
                     Toggle("Notification replies", isOn: $settings.enabled).labelsHidden().toggleStyle(.switch)
                         .accessibilityIdentifier("extension.notifications")
                         .help("Allow replies to spoken notifications.")
                 } content: {
-                    ForEach(NotificationReplyControl.allCases) { row($0) }
-                    Text(readiness().replyAvailability).font(.caption).foregroundStyle(.secondary)
+                    ForEach(availableControls) { row($0) }
+                    if manager?.commandAvailability.disabledIDs.contains(NotificationReplyControl.end.spellingKey) == true {
+                        Text("Restore End reply to answer by voice.").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(readiness().replyAvailability).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 Section("Notification Replies", symbol: "bubble.left.and.bubble.right.fill") {
@@ -129,7 +137,7 @@ struct NotificationReplySettingsSection: View {
                         }
                     }.accessibilityIdentifier("notificationRepliesEnabled")
                         .help("Answer Codex notifications by speaking or typing in their Reply panel.")
-                    ForEach(NotificationReplyControl.allCases) { row($0) }
+                    ForEach(availableControls) { row($0) }
                     Text(readiness().replyAvailability).foregroundStyle(.secondary).accessibilityIdentifier("notificationReplyReadiness")
                 }
             }
@@ -1059,7 +1067,7 @@ struct NotificationReplyHUDContent: View {
                 }.frame(height: referenceHeight).scrollIndicators(.visible)
             }
             if !editing && presentation.canSayReply && (presentation.confirmingReply || presentation.phase == .composing) {
-                Text(NotificationReplyCore.Commands.finishHint).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(presentation.finishInstructions).font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("notificationReplyControlHint")
             }
             // Cancel ends the whole reply, like the x. Reply only asks; the app decides if it can send. — Claude Opus 5.5

@@ -317,6 +317,97 @@ import SwiftUI
         XCTAssertTrue(model.patterns(for: .silentPhrase).contains { $0.kind(for: "Quiet alternate") != nil })
         await model.notificationReplies.shutdown()
     }
+    func testRemoveAndRestoreAcrossAllHeadingsWithoutEditingAnyPhrase() async throws {
+        try isolatedHome()
+        let defaults = UserDefaults.standard
+        let keys = [CommandAvailability.preferenceKey] + HomeIntegration.allCases.map(\.savedGroup)
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        keys.forEach { defaults.removeObject(forKey: $0) }
+        let model = GateModel(enableSpotifyControl: false)
+        let before = model.phraseConfiguration
+        let spellings = model.phraseDictionaries
+        let all = CommandSection.allBuiltIns
+        XCTAssertTrue(CommandSection.custom.builtIns.isEmpty)
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count)
+        XCTAssertEqual(Set(all.map(\.id)).intersection(HomeCommand.all.map(\.id)).count, HomeCommand.all.count)
+        XCTAssertEqual(CommandSection.notifications.builtIns.count, NotificationReplyControl.allCases.count)
+        XCTAssertEqual(CommandSection.lighting.builtIns.count, 10)
+        for section in CommandSection.choices where section != .custom {
+            XCTAssertFalse(section.builtIns.isEmpty, section.title)
+            for item in section.builtIns {
+                model.setBuiltIn(item, enabled: false)
+                XCTAssertTrue(CommandAvailability.load().removedIDs.contains(item.id))
+                XCTAssertTrue(model.commandAvailability.disabledIDs.contains(item.id))
+                if let group = HomeIntegration(rawValue: section.id) {
+                    let fields = PhraseFields(model: model, configuration: before, slots: group.commands.flatMap(\.slots), integration: group)
+                    XCTAssertFalse(fields.visibleGroups.contains { $0.id == item.id })
+                    model.setIntegration(group, enabled: false)
+                    model.setIntegration(group, enabled: true)
+                    XCTAssertTrue(model.commandAvailability.disabledIDs.contains(item.id))
+                }
+                if let home = HomeCommand.all.first(where: { $0.id == item.id }) {
+                    XCTAssertFalse(model.isCommandListed(home, on: .home))
+                    for slot in home.slots { XCTAssertTrue(model.patterns(for: slot).isEmpty, item.title) }
+                }
+                model.setBuiltIn(item, enabled: true)
+                XCTAssertEqual(CommandAvailability.load(), .init())
+                XCTAssertEqual(before, model.phraseConfiguration)
+                XCTAssertEqual(spellings, model.phraseDictionaries)
+            }
+        }
+        let end = try XCTUnwrap(CommandSection.notifications.builtIns.first { $0.id == NotificationReplyControl.end.spellingKey })
+        model.setBuiltIn(end, enabled: false)
+        let noSend = model.notificationReplies.commandForms()
+        XCTAssertTrue(noSend.endReplyForms.isEmpty)
+        XCTAssertFalse(NotificationReplyCore(at: 0, commands: noSend).canSayReply)
+        model.setBuiltIn(end, enabled: true)
+        XCTAssertTrue(NotificationReplyCore(at: 0, commands: model.notificationReplies.commandForms()).canSayReply)
+        let stop = try XCTUnwrap(CommandSection.notifications.builtIns.first { $0.id == NotificationReplyControl.stop.spellingKey })
+        model.setBuiltIn(stop, enabled: false)
+        let restarted = GateModel(enableSpotifyControl: false)
+        XCTAssertTrue(restarted.notificationReplies.commandForms().stopSpeakingForms.isEmpty)
+        XCTAssertFalse(restarted.notificationReplies.commandForms().replyForms.isEmpty)
+        restarted.setBuiltIn(stop, enabled: true)
+        XCTAssertFalse(restarted.notificationReplies.commandForms().stopSpeakingForms.isEmpty)
+        XCTAssertTrue(CommandAvailability.load().removedIDs.isEmpty)
+        await restarted.notificationReplies.shutdown()
+        await model.notificationReplies.shutdown()
+    }
+
+    func testRemovedLightingCommandCannotRunItsShorterOppositeOrAlias() async throws {
+        try isolatedHome()
+        let defaults = UserDefaults.standard
+        let original = defaults.object(forKey: CommandAvailability.preferenceKey)
+        defer { defaults.set(original, forKey: CommandAvailability.preferenceKey) }
+        defaults.removeObject(forKey: CommandAvailability.preferenceKey)
+        let model = GateModel(enableSpotifyControl: false)
+        model.fixtureLightSwitches(LumaBeatBridge { _,_ in XCTFail("No real controller"); throw LumaBeatBridge.Failure.unavailable })
+        var runs = [String]()
+        XCTAssertTrue(model.recordCommandFixtureDispatch { key, _, _ in runs.append(key) })
+        _ = try XCTUnwrap(model.armCommandFixtureIsolation())
+        model.commandFixtureRunningModel(.nemotron560)
+        let stop = MicLightAction.Target.source(.music, false)
+        let originalActions = model.lightActions
+        let key = try XCTUnwrap(originalActions.first { $0.target == stop }).builtInID
+        let row = try XCTUnwrap(CommandSection.lighting.builtIns.first { $0.id == key })
+        model.setBuiltIn(row, enabled: false)
+        XCTAssertFalse(model.lightActions.contains { $0.target == stop })
+        XCTAssertTrue(model.lightActions.contains { $0.target == .pause })
+        for phrase in ["stop lights action music", "stop mic light spotify", "mod mic music off"] {
+            XCTAssertTrue(model.commandFixtureFrame(phrase, reset: true, finalized: true))
+            await model.commandFixtureEndingTask?.value
+            XCTAssertEqual(runs, [], phrase)
+        }
+        model.setBuiltIn(row, enabled: true)
+        XCTAssertEqual(model.lightActions, originalActions)
+        XCTAssertTrue(model.commandFixtureFrame("stop lights action music", reset: true, finalized: true))
+        await model.commandFixtureEndingTask?.value
+        XCTAssertEqual(runs, [MicLightAction.key])
+        _ = await model.commandFixtureTeardown()
+        await model.notificationReplies.shutdown()
+    }
+
     func testAllCommandsStopMatchingAndKeepTheirSavedSettings() async throws {
         try isolatedHome()
         let defaults = UserDefaults.standard
@@ -396,6 +487,14 @@ import SwiftUI
         let after = try await request("settings.read")
         let settings = try XCTUnwrap(after["settings"] as? [String: Any])
         XCTAssertEqual((settings["commands"] as? [String: Bool])?["speakerOutput"], false)
+        XCTAssertEqual(Set((settings["commands"] as? [String: Bool] ?? [:]).keys), Set(CommandSection.allBuiltIns.map(\.id)))
+        let key = try XCTUnwrap(CommandSection.lighting.builtIns.first).id
+        let latest = try XCTUnwrap(after["revision"] as? String)
+        _ = try await request("settings.commandEnabled", ["command":key, "enabled":false, "revision":latest])
+        let removed = try await request("settings.read")
+        let current = try XCTUnwrap(removed["settings"] as? [String: Any])
+        XCTAssertEqual(current["removedBuiltInCommands"] as? [String], [key])
+        _ = try await request("settings.commandEnabled", ["command":key, "enabled":true, "revision":try XCTUnwrap(removed["revision"] as? String)])
         XCTAssertNotEqual(after["revision"] as? String, revision)
         do { _ = try await request("settings.commandEnabled", ["command": "speakerOutput", "enabled": true, "revision": revision]); XCTFail("Stale revision accepted") }
         catch HControlFailure.conflict {}

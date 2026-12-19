@@ -1,5 +1,11 @@
 # Hey Computer engineering notes
 
+## 19 December 2026 — Check both ends of an interruption
+
+A five-second hold renewal can say “none” in Hey Computer while the browser reports “renewed”. Check the original owner’s release and any new acquisition on the same clip. Test the endpoint against continued pitch, repeated partial words and missing frames. Count second pauses too. A delayed recogniser update can split a single speaking turn even if every pause eventually ends.
+
+Home’s Lights Action status read can overlap an accepted spoken request. Test with the read suspended, then verify individual source changes and a follow-up read in order. Keep a newer manual edit authoritative. Removing a source command must also prevent its shorter whole-app prefix from taking over.
+
 ## 19 December 2026 — Separating speech from delayed playback
 
 A nearby voiced sound alone can be delayed dialogue from the Mac. A transcript word alone can be that same dialogue. Keep the computer reference long enough for delayed outputs and pair nearby residual speech with a fresh word on the capture clock. Test the whole path, including the bundled recogniser and very short interruptions. The acoustic detector alone overstates how many short words will pause a video. Distinguish detector activity from a confirmed browser pause in diagnostics.

@@ -225,10 +225,10 @@ struct CommandEnabledToggle: View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Enabled", isOn: $isOn)
                 .toggleStyle(.checkbox)
-                .help("Listen for this command’s phrases. You can turn it back on in Settings under Disabled Commands.")
+                .help("Listen for this command’s phrases. Use its group menu on Home to remove it from the list.")
                 .accessibilityIdentifier(command.id + "Enabled")
             if !isOn {
-                Text("When off, Hey Computer ignores these phrases. Find this command in Settings under Disabled Commands.")
+                Text("Hey Computer ignores this command. You can turn it back on in More Settings under Disabled Commands.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -342,12 +342,22 @@ struct DisabledCommandsSection: View {
     @ObservedObject var model: GateModel
     var body: some View {
         Section("Disabled Commands", symbol: "pause.circle.fill") {
-            if model.disabledCommands.isEmpty {
-                Text("None. Turn a command off from its gear on Home.").foregroundStyle(.secondary)
+            let removed = CommandSection.allBuiltIns.filter { model.commandAvailability.disabledIDs.contains($0.id) }
+            if removed.isEmpty {
+                Text("No commands removed. Use the menu beside a group on Home to remove a built-in command.").foregroundStyle(.secondary)
                     .accessibilityIdentifier("disabledCommandsEmpty")
             } else {
-                Text("Open a command’s gear to turn it back on. Your phrases and settings are kept.")
-                    .foregroundStyle(.secondary)
+                Menu {
+                    ForEach(removed) { item in
+                        Button {
+                            model.setBuiltIn(item, enabled: true)
+                        } label: { Label(item.title, systemImage: "arrow.uturn.backward") }
+                            .help("Restore this command with its saved phrases and settings.")
+                    }
+                } label: { Label("Restore command", systemImage: "arrow.uturn.backward") }
+                    .fixedSize()
+                    .help("Choose a command to return to Home and start listening for its phrases again.")
+                    .accessibilityIdentifier("restoreDisabledCommand")
                 ForEach(model.disabledCommands) { command in
                     if command == .speakerOutput {
                         SpeakerOutputCommandRow(model: model, origin: .settings)

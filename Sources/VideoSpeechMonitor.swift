@@ -5,6 +5,7 @@ import SwiftUI
 // stay in memory. — GPT-6.3 Astra
 @MainActor final class VideoSpeechMonitor: ObservableObject {
     static let windowID = "videoSpeechLevels"
+    static let title = "Speech and Mac audio"
     struct Point: Equatable {
         let time: Double
         let levels: VideoSpeechLevels
@@ -72,6 +73,26 @@ import SwiftUI
         return Int((100 * (1 - sqrt(min(1, after / before)))).rounded())
     }
 
+    // Same paired samples as View audio graph. The read-only status
+    // never opens a tap or retains microphone samples or words.
+    func diagnostics(now: Double) -> [String: Any] {
+        var fields: [String: Any] = ["reducing": reducing, "state": status]
+        guard case .live = state, let last = points.last, (0...0.35).contains(now - last.time) else {
+            if case .live = state { fields["state"] = "Waiting for audio" }
+            return fields
+        }
+        func decibels(_ power: Float) -> Int {
+            Int((10 * log10(max(power.isFinite ? power : 0, 1e-12))).rounded())
+        }
+        fields["beforeDbFS"] = decibels(last.levels.before)
+        if reducing {
+            fields["afterDbFS"] = decibels(last.levels.after)
+            if let reduction { fields["reductionPercent"] = reduction }
+        }
+        fields["nearbySpeech"] = last.reason == .nearby
+        return fields
+    }
+
     var status: String {
         switch state {
         case .inactive: return "Waiting for an unmuted Voice call"
@@ -93,12 +114,12 @@ import SwiftUI
 struct VideoReductionSetting: View {
     @ObservedObject var model: GateModel
     var body: some View {
-        Toggle("Reduce Mac audio", isOn: $model.reduceMacAudioDuringVoice)
+        Toggle("Ignore Mac audio when listening for speech", isOn: $model.reduceMacAudioDuringVoice)
             .toggleStyle(.checkbox)
             .accessibilityIdentifier("reduceMacAudioDuringVoice")
             .help("Filter sound from your Mac out of the microphone check for automatic video pauses.")
         Text(model.reduceMacAudioDuringVoice
-             ? "Filters playback for automatic video pauses only. Another person speaking nearby can still pause the video."
+             ? "Only affects automatic video pauses. Hey Computer checks for speech after filtering out matching Mac playback. Other voices nearby can still pause a video."
              : "Video dialogue can trigger a pause. Turn this on to compare the mic with Mac audio.")
             .foregroundStyle(.secondary).font(.caption).fixedSize(horizontal: false, vertical: true)
     }
@@ -117,7 +138,7 @@ struct VideoSpeechChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("Mac audio reduction", systemImage: "waveform").font(.title2.bold())
+                Label(VideoSpeechMonitor.title, systemImage: "waveform").font(.title2.bold())
                 Spacer()
                 if let amount = monitor.reduction {
                     Text("\(amount)% lower").monospacedDigit().font(.headline)
@@ -133,7 +154,9 @@ struct VideoSpeechChart: View {
                             .font(.callout).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
-            Text("The blue line is what’s left after filtering. Shading marks nearby speech with a recognised word. A pause mark means the browser confirmed the pause.")
+            Text(monitor.reducing
+                ? "The blue line is what’s left after filtering. Shading marks nearby speech with a recognised word. A pause mark means the browser confirmed the pause."
+                : "The line shows the microphone without filtering. Shading marks detected speech. A pause mark means the browser confirmed the pause.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             VideoReductionSetting(model: model)
@@ -162,13 +185,15 @@ struct VideoLevelPlot: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                HStack(spacing: 4) {
-                    ForEach(0..<3, id: \.self) { _ in Capsule().fill(.secondary).frame(width: 4, height: 2) }
-                    Text("Mic before")
+                if monitor.reducing {
+                    HStack(spacing: 4) {
+                        ForEach(0..<3, id: \.self) { _ in Capsule().fill(.secondary).frame(width: 4, height: 2) }
+                        Text("Mic before")
+                    }
                 }
                 HStack(spacing: 4) {
                     Capsule().fill(Color.accentColor).frame(width: 16, height: 3)
-                    Text("After reduction")
+                    Text(monitor.reducing ? "After filtering" : "Microphone")
                 }
                 Label("Video paused", systemImage: "pause.fill").foregroundStyle(.primary)
                 Spacer()
@@ -189,11 +214,11 @@ struct VideoLevelPlot: View {
                     line.addLine(to: CGPoint(x: size.width, y: value))
                     context.stroke(line, with: .color(.secondary.opacity(0.2)), lineWidth: 1)
                 }
-                for (p, next) in zip(points, points.dropFirst()) where p.reason == .nearby {
+                for (p, next) in zip(points, points.dropFirst()) where p.reason == .nearby && next.time - p.time < 0.35 {
                     let span = CGRect(x: x(p.time), y: 0, width: x(next.time) - x(p.time), height: size.height)
                     context.fill(Path(span), with: .color(.accentColor.opacity(0.14)))
                 }
-                for before in [true, false] {
+                for before in [true, false] where !before || monitor.reducing {
                     var trace = Path()
                     var previous: Double?
                     for p in points {
@@ -219,7 +244,7 @@ struct VideoLevelPlot: View {
             HStack { Text("10 seconds ago"); Spacer(); Text("Now") }.font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Microphone before and after reducing Mac audio")
+        .accessibilityLabel(monitor.reducing ? "Microphone before and after filtering Mac playback" : "Microphone without filtering")
         .accessibilityValue(monitor.status + (monitor.reduction.map { ". Level reduced by \($0) percent." } ?? ""))
     }
 }
