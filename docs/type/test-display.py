@@ -33,6 +33,11 @@ class DisplayTests(unittest.TestCase):
         cls.cmap = cls.font.getBestCmap()
         cls.glyphs = cls.font.getGlyphSet()
 
+    def test_rejects_an_unpinned_font_builder(self):
+        with patch.object(display.fontTools, "__version__", "unverified"):
+            with self.assertRaisesRegex(SystemExit, "docs/type/prepare.sh"):
+                display.design()
+
     def test_reproducible_and_linked_to_the_mark(self):
         data = FONT.read_bytes()
         self.assertEqual(display.design(), data)

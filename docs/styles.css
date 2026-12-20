@@ -1,10 +1,10 @@
-/* Native artwork: 01d7a40a05b56d7a8c1cec40623180e00519dfe55731c2fab307892cbd217b10 */
+/* Native artwork: 74c0bb3f9bd9ebc4405ff70a1158b1db7387c5401be1be241d5da0a73acad6a1 */
 /* The native app draws the voice and echo images, including their blue ink gradient. */
 /* One small, first-party cut for names and headlines. UI and reference
    text keep the system face. Its source and checks live in type/. — GPT-6.3 Astra */
 @font-face {
   font-family: "Hey Mac Display";
-  src: url("./hey-mac.otf?v=d362e178f1f8") format("opentype");
+  src: url("./hey-mac.otf?v=862d6b51d1d7") format("opentype");
   font-weight: 900;
   font-style: normal;
   font-display: swap;

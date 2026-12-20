@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Draw the Hey Mac website typeface from the app icon and original outlines.
 
-Run python3 docs/type/make-display.py at the repo root before preparing the
-website, or use --check to compare the saved font with its design. The website
-workflow builds the font first so the CSS and HTML include the correct hash.
+Run bash docs/type/prepare.sh from the repo root to build the font and site
+with the same dependency and checks used on GitHub.
 — GPT-6.3 Astra
 """
 
@@ -13,6 +12,7 @@ import argparse
 import io
 import plistlib
 
+import fontTools
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.boundsPen import BoundsPen
@@ -143,6 +143,11 @@ def name(c):
 
 
 def design():
+    # The same outlines produced different OTF bytes and broke the artwork
+    # check when built with a different FontTools. Found and fixed by GPT-6.3 Astra.
+    pin = Path(__file__).with_name("requirements.txt").read_text().split()[0]
+    if pin != f"fonttools=={fontTools.__version__}":
+        raise SystemExit(f"Use {pin} to build the display font. Run bash docs/type/prepare.sh.")
     outlines_by_character = outlines()
     font = FontBuilder(1000, isTTF=False)
     font.font["head"].macStyle = 1

@@ -39,22 +39,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build the display typeface from the app icon
-        run: |
-          set -euo pipefail
-          # Only the pure Python wheel is used. Pin its bytes for repeatable outlines. — GPT-6.3 Astra
-          python3 -m pip install --target "$RUNNER_TEMP/site-font" --no-compile \
-            --only-binary=:all: --platform any --implementation py --abi none \
-            --no-deps --require-hashes -r docs/type/requirements.txt
-          PYTHONPATH="$RUNNER_TEMP/site-font" python3 -B docs/type/make-display.py
       - name: Generate and validate the website
         run: |
           set -euo pipefail
-          python3 scripts/test-prepare-site.py
-          python3 scripts/prepare-site.py
-          python3 scripts/prepare-site.py --check
-          PYTHONPATH="$RUNNER_TEMP/site-font" python3 -B docs/type/test-display.py
-          node --check docs/script.js
+          bash docs/type/prepare.sh
           rsync -a --exclude '/type/' docs/ "$RUNNER_TEMP/public-site/"
       - uses: actions/upload-pages-artifact@v3
         with:

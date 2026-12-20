@@ -532,8 +532,7 @@ This repository previously held [HeyBoy](https://github.com/EthanSK/hey-mac/tree
 
 The Website workflow regenerates the command and Settings tables from README and renders the icon/preview artwork before every Pages deployment. README-only changes update the site automatically without building the app or downloading speech models. The checked-in HTML is a generated preview, not a second editable reference.
 
-The static GitHub Pages site lives in `docs/`. The command and Settings references are generated from this README by `scripts/prepare-site.py`; do not edit those marked HTML blocks separately. After changing these tables, CSS, JavaScript, or the app icon, run `python3 scripts/prepare-site.py` on macOS to regenerate the sharing image and content-derived asset cache keys. `python3 scripts/prepare-site.py --check` verifies freshness without changing files. The Website workflow runs it after generation; the general test suite checks the generator itself without requiring the committed preview to be current.
-
+On macOS, use Python 3.12, Node and the Xcode command line tools. Run `bash docs/type/prepare.sh` before pushing website changes. It uses the same pinned font builder as GitHub Pages and refreshes the artwork, reference tables and asset links together. Use `bash docs/type/prepare.sh --check` to test the saved files without rewriting them. Edit the reference tables in this README and the typeface in `docs/type/make-display.py`.
 
 ## License
 
@@ -541,7 +540,7 @@ Source-available under [Ethan Source-Available No-Sale Terms 1.1](LICENSE). The 
 
 Requested dictionary additions are shipped defaults for all relevant Hey Mac builds and instances. Explicit custom spellings, empty overrides, aliases and later deletions retain their ownership; private M1 qualification remains separate. Play a video is a stock Play video spelling.
 
-Home separates Settings (listening, command microphone and speech model) from Apps and Commands. In Codex Voice, Silence Voice sits immediately above Unsilence Voice. Each command keeps its title and shows every configured phrase below it in saved order, including a first phrase that matches the title. Start Voice and End Voice name the existing wake/end settings; their saved triggers are unchanged. Its Shush spelling also accepts Shut up during Voice. During an active notification reply attempt, the notification’s scoped dismissal control owns those words instead.
+Home groups app controls and custom commands under **Commands**. Listening, the command microphone and the speech model have their own settings. In Codex Voice, Silence Voice sits immediately above Unsilence Voice. Each command keeps its title and shows every configured phrase below it in saved order, including a first phrase that matches the title. Start Voice and End Voice name the existing wake/end settings; their saved triggers are unchanged. During Voice, both “Shush” and “Shut up” silence the speaker. During an active notification reply attempt, the notification’s scoped dismissal control owns those words instead.
 
 Live recognition rejects frames older than its existing input-buffer horizon before decoding and after asynchronous recognition/finalization. Capture clocks also anchor command receipts and expire delayed first effects. Already-started explicit repeat sequences retain their normal lifetime. The capture producer owns progress timestamps; a completed local recovery suppresses a pending redundant restart. These checks prevent stale speech from gaining permission after a long stall, but do not establish which operation caused a historical Mac-wide delay.
 

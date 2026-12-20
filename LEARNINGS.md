@@ -1,5 +1,9 @@
 # Hey Mac engineering notes
 
+## 20 December 2026 — Run the same website build before pushing
+
+Use `bash docs/type/prepare.sh` and its `--check` mode on the final site. Testing locally with a different FontTools build made a four-byte difference to the typeface and invalidated the native artwork hash on Pages. The shared entry point installs the pinned wheel in isolation, generates the font before its dependent artwork, then checks the resulting site.
+
 ## 20 December 2026 — Check the actual release failure before pushing
 
 The hosted Xcode 26.6 compiler timed out on an inferred arithmetic expression in a test that compiled locally on 27.3. Use explicit sample types for complex audio fixtures. Run the full command and control checks on the final inputs and check which Xcode actually built them. A local pass cannot prove another compiler accepts the code.
