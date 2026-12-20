@@ -629,7 +629,8 @@ struct CommandRecognitionContext {
 
     // Carry only the bounded evidence and occurrence owners that apply to this
     // model boundary. Every other reset discards the command view.
-    mutating func boundary(rollover: Bool, quiet: Double?, forms: [Form], titlePrefix: Range<Int>? = nil, pendingAppName: Bool = false) -> Bool {
+    mutating func boundary(rollover: Bool, quiet: Double?, forms: [Form], titlePrefix: Range<Int>? = nil,
+                           pendingAppName: Bool = false, sharedPrefixForms: (([String]) -> [Form])? = nil) -> Bool {
         guard (rollover || quiet != nil), (!needsFreshWords || rollover), let last = spans.last, (anchor != nil || (rollover && needsFreshWords)),
               hasMeasuredTiming(spans.count - 1) else { self = Self(); return false }
         let overlongTitle = titlePrefix.map { spans.count - $0.upperBound > ShowChatPhrase.maximumTitleWords } ?? false
@@ -664,6 +665,13 @@ struct CommandRecognitionContext {
             trim = minimum
         }
         eligibleForms = unfinished?.forms
+        // A saved phrase can begin with the same words as a running app. On a
+        // continuous model rollover keep both possible completions. This only
+        // affects the join, never a real endpoint, a restart or the action owner.
+        if rollover, !finalized, titlePrefix == nil, !pendingAppName, let unfinished,
+           !restartForms.isEmpty, let sharedPrefixForms {
+            eligibleForms?.append(contentsOf: sharedPrefixForms(spans[unfinished.start...].map(\.word)))
+        }
         let atGenuineStart = trim > 0 && trim == genuineUtteranceStart
         let retainedRaw = atGenuineStart ? Self.afterGenuineFinal(text, at: trim, previousTrivia: previousFinalTrivia) : Self.suffix(text, startingAt: trim)
         if let start = genuineUtteranceStart {

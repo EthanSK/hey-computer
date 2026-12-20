@@ -1240,6 +1240,37 @@ private extension SpokenCommandJournal.Phase {
     private var continuationForms: [CommandRecognitionContext.Form] {
         lightForms.isEmpty ? baseForms : baseForms + lightForms
     }
+    private var windowSizeSuffixes: [(WindowPlacement, PhrasePattern)] {
+        WindowPlacement.allCases.flatMap { placement in
+            patterns(for: placement.slot).map { (placement, $0) }
+        }
+    }
+
+    // A recognizer rollover after "Codex" must still allow "right half"
+    // even when "Codex width half" is saved. Only expand a competing prefix
+    // at a boundary. NamedWindowSnap resolves the whole request as usual.
+    private func sharedWindowForms(_ tail: [String]) -> [CommandRecognitionContext.Form] {
+        let suffixes = windowSizeSuffixes
+        guard !suffixes.isEmpty, !tail.isEmpty else { return [] }
+        let prefix = tail.joined()
+        var result: [CommandRecognitionContext.Form] = []
+        for app in desktopCommands.snapCandidates {
+            for name in appNameSpellings.acceptedNames(for: app) {
+                let words = PhraseMatcher.words(name)
+                let key = words.joined()
+                guard !key.isEmpty, key.hasPrefix(prefix) || prefix.hasPrefix(key) else { continue }
+                for (_, pattern) in suffixes {
+                    let spellings = PhraseMatcher.knownSpellings(for: pattern.text, similar: pattern.similar,
+                        ending: pattern.ending, dictionaries: pattern.dictionaries)
+                    for spelling in spellings {
+                        let form = CommandRecognitionContext.Form(words: words + PhraseMatcher.words(spelling), takesArgument: false)
+                        if form.relation(tail[...]) == .partial { result.append(form) }
+                    }
+                }
+            }
+        }
+        return result
+    }
     private var commandCaptureGeneration: UUID?
     // F2 reuses the just-polled occurrence's measured wait. These arrays clear on update/poll,
     // and frame starts drain synchronously before another recognizer update. No wall-clock
@@ -3698,7 +3729,8 @@ private extension SpokenCommandJournal.Phase {
                 protectedTitle: self.showChatDetector.protectedPrefix, pendingAppName: self.appCommandDetector.pendingNameRange) : CommandRecognitionContext()
             let continued = canContinue
                 && self.commandContext.boundary(rollover: self.listener.boundaryContinuousRollover, quiet: self.listener.boundaryPause,
-                    forms: forms, titlePrefix: self.showChatDetector.protectedPrefix, pendingAppName: self.appCommandDetector.pendingNameRange != nil)
+                    forms: forms, titlePrefix: self.showChatDetector.protectedPrefix, pendingAppName: self.appCommandDetector.pendingNameRange != nil,
+                    sharedPrefixForms: self.sharedWindowForms)
             if continued {
                 self.commandContext.retainBoundaryRefusals(from: discarded)
                 self.updateCommandOwners()
@@ -6737,10 +6769,7 @@ private extension SpokenCommandJournal.Phase {
         // R9 (Astra finding 2): each parsed value carries its real owner, trigger and match kind
         // from its own parser, so the resolver never assigns it to another same-start trigger.
         // R12 F6/G4: through the one shared source the transcript highlighter also reads.
-        let suffixes = WindowPlacement.allCases.flatMap { placement in
-            patterns(for: placement.slot).map { (placement, $0) }
-        }
-        snapMatches = NamedWindowSnap.matches(words: words, suffixes: suffixes,
+        snapMatches = NamedWindowSnap.matches(words: words, suffixes: windowSizeSuffixes,
             spellings: appNameSpellings, running: { desktopCommands.snapCandidates }, custom: customScriptPhrases)
         let registered = phrasePatterns
         let completeArguments = ValueArgumentEvidence.arguments(in: text, timings: timings, patterns: registered)

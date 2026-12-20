@@ -945,6 +945,41 @@ import FluidAudio
         }
     }
 
+    func testWindowNameAtRolloverCanAlsoBeginASavedCommand() async throws {
+        try await withModel { model in
+            let original = try XCTUnwrap(model.customCommands)
+            let script = CustomScriptPhrases.Command(name: "Fixture width", phrases: ["Fixture width half"],
+                executable: "/usr/bin/true", arguments: [], workingDirectory: nil)
+            try model.saveCustomCommand(script, at: nil, replacing: original)
+            defer { if let current = model.customCommands, let index = current.firstIndex(of: script) {
+                try? model.removeCustomCommand(at: index, replacing: current)
+            } }
+            var runs: [(String, String)] = []
+            XCTAssertTrue(model.recordCommandFixtureDispatch { action, target, _ in runs.append((action, target)) })
+            var desktop = DesktopCommands.Environment()
+            desktop.session = { .interactive }
+            desktop.running = { [AppCandidate(id: "fixture.editor", names: ["Fixture Editor", "Fixture"], pid: 123)] }
+            desktop.installed = { [] }
+            desktop.activate = { _ in XCTFail("No activation"); return false }
+            desktop.open = { _ in XCTFail("No launch"); return false }
+            model.desktopCommands = DesktopCommands(environment: desktop)
+            for (parts, expected) in [(["Fixture", "Editor left half"], "leftHalfPhrase"),
+                                      (["Fixture", "right half"], "rightHalfPhrase"),
+                                      (["Fixture", "Editor", "full screen"], "fullWindowPhrase")] {
+                runs.removeAll()
+                self.frames(model, parts)
+                XCTAssertEqual(runs.map { $0.0 }, [expected], "\(parts)")
+                XCTAssertEqual(runs.first?.1, "fixture.editor")
+            }
+            runs.removeAll()
+            self.frames(model, ["Fixture", "Editor right"])
+            self.frames(model, ["Fixture", "Editor full"], gap: 5)
+            XCTAssertTrue(runs.isEmpty)
+            self.frames(model, ["Fixture", "width half"], customGrouping: true)
+            XCTAssertEqual(runs.map { $0.0 }, ["customScript"])
+        }
+    }
+
     // Exercise every spoken Home slot using the real listener callbacks, detection,
     // reservation and repeat scheduler. The owned fixture takes each scheduled step
     // before native app, audio, Voice, media or input effects can run.
