@@ -199,6 +199,7 @@ private final class FeedbackPlaybackGeneration: @unchecked Sendable {
         case nextTrack = "NextTrack", back = "Back", forward = "Forward"
         case codexWidthHalf = "CodexWidthHalf", codexWide = "CodexWide"
         case switchApp = "SwitchApp", openApp = "OpenApp", zoomIn = "ZoomIn", zoomOut = "ZoomOut", showVoice = "ShowVoice", showTranscription = "ShowTranscription"
+        case snapLeft = "SnapLeft", snapRight = "SnapRight", snapFull = "SnapFull"
         case showChat = "ShowChat"
         case agentFlow = "AgentFlowRecording", stopAgentFlow = "AgentFlowStopped", sendAgentFlow = "AgentFlowSend"
         case switchInput = "SwitchInput"
@@ -596,6 +597,9 @@ extension PhraseSlot {
         case .nextTrackPhrase: return .nextTrack
         case .backPhrase: return .back
         case .forwardPhrase: return .forward
+        case .leftHalfPhrase: return .snapLeft
+        case .rightHalfPhrase: return .snapRight
+        case .fullWindowPhrase: return .snapFull
         case .switchAppPhrase: return .switchApp
         case .openAppPhrase: return .openApp
         case .zoomInPhrase: return .zoomIn
@@ -620,6 +624,7 @@ extension PhraseSlot {
         case .silencePhrase: return "Silence (Codex Voice speakers)"
         default: break
         }
+        if isWindowSize { return "Size window · " + defaultText }
         if self == .switchAppPhrase { return "Switch app" }
         if self == .openAppPhrase { return "Open app" }
         for suffix in [" phrase", " prefix"] where label.hasSuffix(suffix) { return String(label.dropLast(suffix.count)) }

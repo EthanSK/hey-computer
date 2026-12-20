@@ -36,6 +36,13 @@ struct CommandEnding {
     }
     var enabled = Set<String>()
     var bothGaps = Set<String>()
+    var protectSpeak = false
+    private func needsStart(_ candidate: CommandTimingCandidate) -> Bool {
+        if bothGaps.contains(candidate.key) { return true }
+        guard protectSpeak, candidate.key == PhraseSlot.unsilencePhrase.rawValue,
+              candidate.range.lowerBound >= 0, candidate.range.upperBound <= words.count else { return false }
+        return PhrasePattern.isSpeak(words[candidate.range])
+    }
     var counts = Set<String>()
     var words = [String]()
     var starts = Set<Int>()
@@ -138,7 +145,7 @@ struct CommandEnding {
         // start. Check this before the video, chain and elapsed-tail paths.
         if let refusal = startRefusal(candidate, clock: clock) { return refusal }
         let video = playing(candidate, clock: clock, at: checkedAt)
-        if video && CommandTimingSettings.bypassesDuringPlayback(key, both: bothGaps.contains(key)) { return .literal }
+        if video && CommandTimingSettings.bypassesDuringPlayback(key, both: needsStart(candidate)) { return .literal }
         let gap = video && key == PhraseSlot.backPhrase.rawValue ? Self.videoBackGap : Self.threshold
         if let chain = adjoiningChain(candidate, clock: clock) { return chain }
         guard clock.spans.map(\.word) == words, clock.hasMeasuredWords(in: (end - 1)..<end) else { return .pending }
@@ -178,12 +185,12 @@ struct CommandEnding {
     // revisions. Position zero alone could be a clipped or renumbered prefix.
     // A completed command directly to the left still supplies a chain boundary.
     private func startRefusal(_ candidate: CommandTimingCandidate, clock: SpeechOccurrenceTimings) -> Decision? {
-        guard enabled.contains(candidate.key), bothGaps.contains(candidate.key) else { return nil }
+        guard enabled.contains(candidate.key), needsStart(candidate) else { return nil }
         guard clock.spans.map(\.word) == words else { return .pending }
         // Follow only attached, measured predecessors. A refused “as we zoom in”
         // must not itself grant permission to an immediately following “go back”.
         var cursor = candidate
-        while bothGaps.contains(cursor.key) {
+        while needsStart(cursor) {
             let start = cursor.range.lowerBound
             guard start >= 0, start < words.count, clock.hasMeasuredWords(in: start..<(start + 1)) else { return .pending }
             if start == 0 { return utteranceStart == 0 || utteranceStarts.contains(0) ? nil : .missingStart }

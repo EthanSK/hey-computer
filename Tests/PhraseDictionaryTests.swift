@@ -70,7 +70,7 @@ import Foundation
         let configured = PhraseDictionaries(savedByTrigger: [:], active: active)
         // These commands ship a literal main phrase without guessed transcription variants.
         // Empty optional spellings still preserve exact recognition and editable overrides. — GPT-6.1 Sol
-        let exactOnlyDefaults: Set<PhraseSlot> = [.codexWidthHalfPhrase, .codexWidePhrase, .backPhrase, .outputVolumePhrase]
+        let exactOnlyDefaults: Set<PhraseSlot> = [.leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .backPhrase, .outputVolumePhrase]
         check(stockRows[.outputVolumePhrase]?.contains("Set volume") == true
             && !PhraseSlot.outputVolumePhrase.stockSpellings(for: "Set volume").isEmpty, "The former primary retains its finite stock spellings as its own legacy row")
         for slot in PhraseSlot.allCases {

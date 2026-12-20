@@ -122,7 +122,7 @@ private func fingerprint(_ samples: [Double], rate: Int) -> [Double] {
         await finished.value
         check(result.returnedBeforeRelease, "A blocked native cue does not block the command caller")
         typealias Cue = FeedbackSounds.Cue
-        let commandCues: Set<Cue> = [.silent, .videoPaused, .videoPlayed, .rewind, .rewindFive, .rewindTen, .musicPause, .musicPlay, .spotifyVolume, .outputVolume, .youtubeVolume, .nextTrack, .back, .forward, .switchApp, .openApp, .switchInput, .zoomIn, .zoomOut, .setZoom, .showVoice, .showChat, .showTranscription, .codexWidthHalf, .codexWide, .setSpeed, .customScript, .speakerOutput, .chatMuted, .chatUnmuted, .agentFlow, .stopAgentFlow, .sendAgentFlow]
+        let commandCues: Set<Cue> = [.silent, .videoPaused, .videoPlayed, .rewind, .rewindFive, .rewindTen, .musicPause, .musicPlay, .spotifyVolume, .outputVolume, .youtubeVolume, .nextTrack, .back, .forward, .switchApp, .openApp, .snapLeft, .snapRight, .snapFull, .switchInput, .zoomIn, .zoomOut, .setZoom, .showVoice, .showChat, .showTranscription, .codexWidthHalf, .codexWide, .setSpeed, .customScript, .speakerOutput, .chatMuted, .chatUnmuted, .agentFlow, .stopAgentFlow, .sendAgentFlow]
 
         // Each phrase slot owns a distinct sound, including the two ways to silence speakers.
         let slotCues = Set(PhraseSlot.allCases.map(\.cue))

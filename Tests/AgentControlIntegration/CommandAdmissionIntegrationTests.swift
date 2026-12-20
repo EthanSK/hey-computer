@@ -809,6 +809,156 @@ import XCTest
             _ = await model.commandFixtureTeardown()
         }
     }
+    // Real timing, app and Voice owners. Nothing here opens or moves a window,
+    // touches playback or sends a shortcut to a call.
+    func testNamedSnapsAndSensitiveCommandsOnRealFrames() async throws {
+        let effects = Effects(), model = try model(effects, timing: true)
+        var runs: [(String, String)] = []
+        XCTAssertTrue(model.recordCommandFixtureDispatch { key, target, _ in runs.append((key, target)) })
+        var env = DesktopCommands.Environment()
+        env.session = { .interactive }
+        env.running = { [
+            AppCandidate(id: "fixture.other", names: ["Other"], pid: 49),
+            AppCandidate(id: "com.openai.codex", names: ["Codex"], pid: 50),
+            AppCandidate(id: "com.microsoft.VSCode", names: ["Visual Studio Code", "Code"], pid: 51)
+        ] }
+        env.installed = { [] }
+        env.open = { _ in XCTFail("No launch"); return false }
+        env.activate = { _ in XCTFail("No activation"); return false }
+        model.desktopCommands = DesktopCommands(environment: env)
+        func check(_ text: String, _ action: String?, gap: Double = 0, playing: Bool = true) {
+            runs.removeAll()
+            let now = Diagnostics.now, initialReads = effects.playback.reads.count
+            let spans: [SpeechOccurrenceTimings.Span] = PhraseMatcher.words(text).enumerated().map { i, word in
+                let start = 1 + Double(i) * 0.1 + (i >= 2 ? gap : 0)
+                return (word, start, start + 0.1)
+            }
+            let end = spans.last!.end
+            for pass in 0...1 {
+                XCTAssertTrue(model.commandFixtureFrame(text, reset: pass == 0, timings: spans, finalized: pass == 1,
+                    capturedAt: now, inputAudioTime: end, liveDeadline: now + 4))
+                if effects.playback.reads.count > initialReads { effects.playback.reply(playing) }
+            }
+            model.commandFixtureQuiet(seconds: 0.8, capturedAt: now, inputTime: end + 0.8, deadline: now + 4)
+            model.commandFixtureQuiet(seconds: 0.5, capturedAt: now, inputTime: end + 1.3, deadline: now + 4)
+            XCTAssertEqual(runs.map(\.0), action.map { [$0] } ?? [], "\(text), gap \(gap), video \(playing)")
+            if let action, PhraseSlot(rawValue: action)?.isWindowSize == true {
+                XCTAssertEqual(runs.first?.1, "com.openai.codex", text)
+            }
+        }
+        for (phrase, key) in [("Open Code", "app"), ("Speak", "unsilenceSpeakers"),
+                              ("Codex right half", "rightHalfPhrase")] {
+            for playing in [true, false] {
+                check("now we " + phrase, nil, gap: 0.299, playing: playing)
+                check("now we " + phrase, key, gap: 0.300, playing: playing)
+                check(phrase, key, playing: playing)
+            }
+        }
+        let inventory = model.commandInventory(settingsRevision: "fixture")
+        let restore = try XCTUnwrap(inventory.rows.first { $0.id == "unsilencePhrase" })
+        XCTAssertEqual(restore.sentenceTimingEffective, "timed")
+        XCTAssertTrue(restore.beforeAndAfterPhrases?.contains("Speak") == true)
+        let voice = try inventory.result(profile: .local, view: .voice, cursor: nil)
+        XCTAssertTrue((voice["text"] as? String)?.contains("beforeAndAfterPhrases") == true)
+        XCTAssertEqual(inventory.rows.filter { $0.operationRefs.contains("desktop.snap") }.count, 3)
+        for row in inventory.rows where row.operationRefs.contains("desktop.snap") || row.id == "openAppPhrase" {
+            XCTAssertTrue(row.active)
+            XCTAssertEqual(row.sentenceTimingEffective, "both")
+        }
+        check("Codex left half", "leftHalfPhrase")
+        check("Code X left half", "leftHalfPhrase")
+        for suffix in ["full", "fullscreen", "full screen"] { check("Codex " + suffix, "fullWindowPhrase") }
+        for phrase in ["Codex left", "Codex right", "full screen", "right half", "unknown right half",
+                       "now we show Code", "now we switch to Code", "now we speak again", "now we open Code", "we speak freely"] {
+            check(phrase, nil)
+        }
+        check("Speak again", "unsilenceSpeakers")
+        check("Mute speaker", "silenceSpeakers")
+        check("Unmute speaker", "unsilenceSpeakers")
+        model.setCommandTimingMode(.timed, key: PhraseSlot.unsilencePhrase.rawValue)
+        check("now we speak", "unsilenceSpeakers")
+        model.setCommandTimingMode(.inherited, key: PhraseSlot.unsilencePhrase.rawValue)
+        model.setCommandEnabled(false, command: try XCTUnwrap(HomeCommand.containing(.rightHalfPhrase)))
+        check("Codex right half", nil)
+        model.setCommandEnabled(true, command: try XCTUnwrap(HomeCommand.containing(.rightHalfPhrase)))
+        _ = await model.commandFixtureTeardown()
+    }
+
+    func testMuteSpeakerIsNotSpeakOnARevisedPartial() async throws {
+        for timing in [true, false] {
+            let effects = Effects(), model = try model(effects, timing: timing)
+            var runs: [String] = []
+            XCTAssertTrue(model.recordCommandFixtureDispatch { key, _, _ in runs.append(key) })
+            for middle in ["", "the "] {
+                runs.removeAll()
+                for (i, tail) in ["speak", "speaker"].enumerated() {
+                    let now = Diagnostics.now, text = "mute " + middle + tail
+                    let spans: [SpeechOccurrenceTimings.Span] = PhraseMatcher.words(text).enumerated().map { i, word in
+                        let t = 1 + Double(i) * 0.15
+                        return (word, t, t + 0.14)
+                    }
+                    let end = spans.last!.end
+                    XCTAssertTrue(model.commandFixtureFrame(text, reset: i == 0, timings: spans, finalized: i == 1,
+                        capturedAt: now, inputAudioTime: end, liveDeadline: now + 4))
+                    if !effects.playback.reads.isEmpty { effects.playback.reply(true) }
+                    model.commandFixtureQuiet(seconds: 0.4, capturedAt: now, inputTime: end + 0.4, deadline: now + 4)
+                    XCTAssertEqual(runs, i == 0 ? [] : ["silenceSpeakers"], "\(text), timing \(timing)")
+                }
+            }
+            _ = await model.commandFixtureTeardown()
+        }
+    }
+
+    func testNamedWindowSnapKeepsOtherCustomCommandsAndRefusesAmbiguity() throws {
+        let app = AppCandidate(id: "com.openai.codex", names: ["Codex"], pid: 100)
+        let half = PhrasePattern(text: "Right half", similar: false, slot: .rightHalfPhrase)
+        let spoken = "Codex right half"
+        func matches(_ apps: [AppCandidate], _ custom: CustomScriptPhrases? = nil) -> [NamedWindowSnap] {
+            NamedWindowSnap.matches(words: PhraseMatcher.words(spoken), suffixes: [(.right, half)],
+                spellings: .init(), running: { apps }, custom: custom)
+        }
+        let other = AppCandidate(id: "fixture.other", names: ["Codex"], pid: 101)
+        XCTAssertTrue(matches([app, other]).isEmpty)
+        XCTAssertTrue(matches([]).isEmpty)
+        let arguments = ["--codex-window-size", "width", "0.5"]
+        let legacy = CustomScriptPhrases.Command(name: "Width", phrases: [spoken, "Codex width half"],
+            executable: "/Applications/HelloChat.app/Contents/MacOS/HelloChat", arguments: arguments, workingDirectory: nil)
+        let saved = try CustomScriptPhrases(entries: [legacy])
+        XCTAssertEqual(matches([app], saved).first?.app, app)
+        XCTAssertFalse(NamedWindowSnap.replacesWidthAlias("Codex width half", command: legacy))
+        let custom = CustomScriptPhrases.Command(name: "Custom", phrases: [spoken],
+            executable: "/fixture/HelloChat", arguments: arguments, workingDirectory: nil)
+        XCTAssertTrue(matches([app], try CustomScriptPhrases(entries: [custom])).isEmpty)
+        XCTAssertFalse(WindowPlacement.valid(["left"][...], for: .left))
+        XCTAssertFalse(WindowPlacement.valid(["right"][...], for: .right))
+    }
+
+    func testNamedSnapOwnerAndRefusals() async throws {
+        let app = AppCandidate(id: "fixture.app", names: ["Example"], pid: 101)
+        var running = [app], sent: [String] = []
+        var env = DesktopCommands.Environment()
+        env.session = { .interactive }; env.running = { running }
+        let send: (AppCandidate, WindowPlacement, Double) async -> AgenticMouseSnap.Result = { target, side, _ in
+            XCTAssertEqual(target, app); sent.append(side.rawValue); return .ok
+        }
+        let desktop = DesktopCommands(environment: env)
+        for side in WindowPlacement.allCases {
+            let result = await desktop.snap(app, to: side, using: send)
+            XCTAssertEqual(result, .ok)
+        }
+        var other = app
+        other.pid = 102
+        for list in [[], [other], [other, app]] {
+            running = list
+            let result = await desktop.snap(app, to: .left, using: send)
+            XCTAssertEqual(result, .noWindow)
+        }
+        XCTAssertEqual(sent, ["left", "right", "full"])
+        let id = UUID(), receipt = Data("\(id) ok\n".utf8)
+        XCTAssertEqual(AgenticMouseSnap.reply(receipt, id: id), .ok)
+        XCTAssertEqual(AgenticMouseSnap.reply(receipt, id: UUID()), .uncertain)
+    }
+
     func testSensitiveStartsWithAndWithoutPlayback() async throws {
         for phrase in ["as we zoom in", "if we go back"] {
             for playing in [true, false] {

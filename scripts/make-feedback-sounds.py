@@ -150,6 +150,9 @@ write("Forward", hits(0.23, (0.0, 0.1), (784, 1174.66), WOOD, 35, 0.09))
 
 # Codex horizontal presets: two distinct wooden expansion patterns. — GPT-6.1 Sol
 write("CodexWidthHalf", hits(0.30, (0.0, 0.10), (698.46, 1046.50), WOOD, 24, 0.16))
+write("SnapLeft", hits(0.28, (0.0, 0.11), (987.77, 659.25), WOOD, 74, 0.14))
+write("SnapRight", hits(0.28, (0.0, 0.11), (659.25, 987.77), WOOD, 75, 0.14))
+write("SnapFull", hits(0.34, (0.0, 0.085, 0.17), (659.25, 987.77, 1318.51), WOOD, 76, 0.13))
 write("CodexWide", hits(0.38, (0.0, 0.08, 0.20), (523.25, 783.99, 1174.66), WOOD, 20, 0.17))
 
 # OI-187 combined Mute Chat / Unmute Chat: a low hollow three-step fall or rise, unlike the

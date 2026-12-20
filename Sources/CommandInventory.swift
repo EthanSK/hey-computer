@@ -28,6 +28,7 @@ struct CommandInventory {
         var sentenceTiming: String?
         var sentenceTimingEffective: String?
         var sentenceTimingEnabled: Bool?
+        var beforeAndAfterPhrases: [String]? // Private exceptions to the row's general timing.
         var sentenceTimingKey: String? // Private operation key; never copied into shareable rows.
         var rejectionWords: Rejections? // Private configured text; omitted in shareable rows.
         var rejectionWordsKey: String?
@@ -197,6 +198,7 @@ private extension CommandInventory.Row {
         if kind != .custom { fields["owner"] = id }
         if let grammar { fields["argument"] = grammar }
         if let sentenceTiming { fields["sentenceTiming"] = sentenceTiming }
+        if let beforeAndAfterPhrases { fields["beforeAndAfterPhrases"] = beforeAndAfterPhrases }
         if let sentenceTimingEffective { fields["sentenceTimingEffective"] = sentenceTimingEffective }
         if let sentenceTimingEnabled { fields["sentenceTimingEnabled"] = sentenceTimingEnabled }
         if let rule = sentenceDetection, rule.mode != "off" {

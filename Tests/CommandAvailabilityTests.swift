@@ -4,7 +4,7 @@ import Foundation
 @main enum CommandAvailabilityTests {
     static func main() {
         let commands = HomeCommand.all
-        precondition(commands.count == 32)
+        precondition(commands.count == 33)
         precondition(HomeCommand.containing(.sendAgentFlowPhrase)?.slots == [.sendAgentFlowPhrase])
         precondition(HomeCommand.containing(.sendAgentFlowPhrase) != HomeCommand.containing(.agentFlowPhrase))
         precondition(HomeCommand.containing(.agentFlowPhrase)?.id == PhraseSlot.agentFlowPhrase.rawValue)
@@ -22,6 +22,7 @@ import Foundation
         // controlsDesktop is not a Home section classifier. — GPT-6.1 Sol
         precondition(commands[..<audio].flatMap(\.slots) == PhraseSlot.homeVoiceSlots + PhraseSlot.videoSlots + PhraseSlot.musicSlots)
         precondition(["callDotPhrase", "hangUpDotPhrase"].allSatisfy { PhraseSlot(rawValue: $0) == nil })
+        precondition(HomeCommand.containing(.rightHalfPhrase)?.slots == [.leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase])
         precondition(HomeCommand.containing(.openAppPhrase) == HomeCommand.containing(.switchAppPhrase))
         precondition(HomeCommand.containing(.rewindFivePhrase) == HomeCommand.containing(.rewindVideoPhrase))
         precondition(HomeCommand.containing(.rewindTenPhrase) == HomeCommand.containing(.rewindVideoPhrase))

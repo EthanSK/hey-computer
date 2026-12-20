@@ -103,6 +103,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     // other slot keeps its relative order, saved key, sound and matching priority. — Claude Opus 5.5
     case switchAppPhrase, openAppPhrase, switchInputPhrase, zoomInPhrase, zoomOutPhrase, setZoomPhrase, showVoicePhrase, backPhrase, forwardPhrase, setSpeedPhrase, showTranscriptionPhrase, codexWidthHalfPhrase, codexWidePhrase, showChatPhrase
     case agentFlowPhrase, stopAgentFlowPhrase, sendAgentFlowPhrase
+    case leftHalfPhrase, rightHalfPhrase, fullWindowPhrase
+    var isWindowSize: Bool { self == .leftHalfPhrase || self == .rightHalfPhrase || self == .fullWindowPhrase }
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -130,6 +132,9 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .forwardPhrase: return "Forward phrase"
         case .switchAppPhrase, .openAppPhrase: return "App prefix"
         case .switchInputPhrase: return "Switch input phrase"
+        case .leftHalfPhrase: return "Left half phrase"
+        case .rightHalfPhrase: return "Right half phrase"
+        case .fullWindowPhrase: return "Full window phrase"
         case .zoomInPhrase: return "Zoom in phrase"
         case .zoomOutPhrase: return "Zoom out phrase"
         case .setZoomPhrase: return "Set zoom phrase"
@@ -153,6 +158,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     }
     var example: String? {
         switch self {
+        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return "Say a running app’s name first, like “Safari right half” or “Safari full”. Requires Agentic Mouse."
         case .switchAppPhrase: return "Say a phrase followed by an app name."
         case .rewindVideoPhrase: return "A phrase with a duration uses that duration."
         case .spotifyVolumePhrase, .outputVolumePhrase, .youtubeVolumePhrase:
@@ -196,6 +202,9 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         // Ethan's 4 December named microphones: the stock phrase is the prefix, and names
         // live in SwitchInputNamedMicrophones. — Claude Opus 5.5
         case .switchInputPhrase: return "Switch input"
+        case .leftHalfPhrase: return "Left half"
+        case .rightHalfPhrase: return "Right half"
+        case .fullWindowPhrase: return "Full"
         case .zoomInPhrase: return "Zoom in"
         case .zoomOutPhrase: return "Zoom out"
         case .setZoomPhrase: return "Set zoom"
@@ -242,7 +251,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     }
     var controlsMusic: Bool { [.pauseMusicPhrase, .playMusicPhrase, .spotifyVolumePhrase, .nextTrackPhrase].contains(self) }
     // Desktop phrases act on Mac apps and never reach Codex Voice either.
-    var controlsDesktop: Bool { [.switchAppPhrase, .openAppPhrase, .switchInputPhrase, .zoomInPhrase, .zoomOutPhrase, .setZoomPhrase, .showVoicePhrase, .outputVolumePhrase, .backPhrase, .forwardPhrase, .setSpeedPhrase, .showTranscriptionPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .showChatPhrase, .agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase].contains(self) }
+    var controlsDesktop: Bool { isWindowSize || [.switchAppPhrase, .openAppPhrase, .switchInputPhrase, .zoomInPhrase, .zoomOutPhrase, .setZoomPhrase, .showVoicePhrase, .outputVolumePhrase, .backPhrase, .forwardPhrase, .setSpeedPhrase, .showTranscriptionPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .showChatPhrase, .agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase].contains(self) }
     // Ethan's later “Actually, no … above unsilence” replaces Silence-first: the pair
     // follows the microphone rows, preserving every other row's relative order. — GPT-6.1 Sol
     static let voiceSlots = allCases.filter { !$0.controlsVideo && !$0.controlsMusic && !$0.controlsDesktop }
@@ -255,7 +264,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         + voiceSlots.filter { $0 != .wakePhrase && $0 != .sleepPhrase }
     // The Mac group's own order: Switch input, then Switch/Open app. Home lists it after
     // Voice, video and music, directly below Switch audio (see HomeCommand.all). — Claude Opus 5.5
-    static let homeAppSlots: [PhraseSlot] = [.switchInputPhrase, .switchAppPhrase, .openAppPhrase, .agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase]
+    static let homeAppSlots: [PhraseSlot] = [.switchInputPhrase, .switchAppPhrase, .openAppPhrase, .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase, .agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase]
     // Ethan requested personal window scripts, not built-in commands. Keep stored keys
     // readable, but remove their Home rows and automatic command ownership.
     // Found by Ethan. Fixed by GPT-6.1 Sol. — GPT-6.1 Sol
@@ -448,6 +457,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .forwardPhrase: return .forward
         case .switchAppPhrase, .openAppPhrase: return .app
         case .switchInputPhrase: return .switchInput
+        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return .windowSnap
         case .zoomInPhrase: return .zoomIn
         case .zoomOutPhrase: return .zoomOut
         case .setZoomPhrase: return .setZoom
@@ -471,7 +481,7 @@ enum CodexWidthPreset: String, CaseIterable {
 
 enum PhraseAction: String, CaseIterable {
     case wake, end, muteMicrophone, unmuteMicrophone, silenceSpeakers, unsilenceSpeakers, pauseVideo, playVideo, rewind, rewindFive, rewindTen, mediaPlayPause, spotifyVolume, outputVolume, youtubeVolume, nextTrack, back, forward, app, switchInput, zoomIn, zoomOut, showVoice, setSpeed, showTranscription, codexWidth, showChat
-    case agentFlow, stopAgentFlow, sendAgentFlow
+    case agentFlow, stopAgentFlow, sendAgentFlow, windowSnap
     case setZoom // OI-178/OI-186 absolute Chrome zoom (“Set zoom 150”). — Claude Opus 5.5
     case muteChat, unmuteChat // OI-187 combined microphone and speaker commands. — Claude Opus 5.5
     // Former “brackets Codex” scope stays on the microphone/speed rows. Ethan's
@@ -500,6 +510,7 @@ enum PhraseAction: String, CaseIterable {
         case .nextTrack: return "Next track"
         case .back: return "Back"
         case .forward: return "Forward"
+        case .windowSnap: return "Size window"
         case .app: return "Switch app"
         case .switchInput: return "Switch input"
         case .zoomIn: return "Zoom in"
@@ -817,7 +828,8 @@ enum PhraseList {
             ("switchInputPhrases20261203", [(.switchInputPhrase, ["Switch input"])]),
             // Both requested absolute forms are editable rows and work with spellings off.
             // A later deleted row stays deleted; this is not a second phrase source. — GPT-6.1 Sol
-            ("setZoomShortPhrase20261209", [(.setZoomPhrase, ["Zoom"])])
+            ("setZoomShortPhrase20261209", [(.setZoomPhrase, ["Zoom"])]),
+            ("windowSizeDefaults20261220", [(.fullWindowPhrase, ["Fullscreen", "Full screen"])])
         ]
         for batch in batches where !defaults.bool(forKey: batch.key) {
             let saved = defaults.object(forKey: defaultsKey)
@@ -1652,6 +1664,9 @@ struct PhrasePattern: Equatable {
         result.customArgumentKeys = customArgumentKeys
         return result
     }
+    static func isSpeak(_ words: ArraySlice<String>) -> Bool {
+        words.first == "speak" || words.first == "speaks"
+    }
     var isSpeakerRestore: Bool { slot == .unsilencePhrase }
     func isBareSpeakerRestore(_ words: ArraySlice<String>) -> Bool {
         guard slot == .unsilencePhrase else { return false }
@@ -1687,6 +1702,14 @@ struct PhrasePattern: Equatable {
                                      blockSplitUn: blockSplitUn, startingAt: startingAt).filter { match in
             if let finalizedOccurrence, match.start..<match.end != finalizedOccurrence { return false }
             switch slot {
+            case .unsilencePhrase:
+                // A streaming "mute [the] speak…" can revise to "mute speaker".
+                // Its target fragment never owns an opposite command, even
+                // with literal timing or with video playing.
+                guard Self.isSpeak(tokens[match.start..<match.end]) else { return true }
+                let before = tokens[..<match.start]
+                let verb = before.last == "the" ? before.dropLast().last : before.last
+                return verb != "mute" && verb != "unmute" && verb != "silence"
             case .rewindVideoPhrase:
                 return rewindEnd(match) != nil
             // No fixed phrase uses its following prose as an intent test, including legacy
@@ -1704,7 +1727,7 @@ struct PhrasePattern: Equatable {
     // few patterns deliberately keep full scans. Detection still starts at zero. — GPT-6.1 Sol
     var highlightContextWords: Int? {
         guard customArgumentKeys.isEmpty, slot != .rewindVideoPhrase else { return nil }
-        return prepared.maxSpan + 1
+        return prepared.maxSpan + (isSpeakerRestore ? 2 : 1)
     }
     // Ethan's “rewind video <any number of seconds>” is an argument, not a list of
     // new phrases. Keep legacy fixed-distance owners and their cues. — GPT-6.1 Sol

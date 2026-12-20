@@ -120,6 +120,7 @@ struct DesktopCommandResult: Equatable {
     private var commandNamesTask: Task<Void, Never>?
 
     init(environment: Environment = Environment()) { self.environment = environment }
+    var snapCandidates: [AppCandidate] { environment.session() == .interactive ? environment.running() : [] }
     var nameLookupPending: Bool { commandNamesTask != nil }
 #if DEBUG
     // REGRESSION-ISOLATION R10 (Astra r10 pre-reservation finding): a command regression model's

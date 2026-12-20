@@ -290,6 +290,20 @@ import Foundation
             let result = await model.desktopCommands.openIdentified(app, valid: { request.current(at: Date().timeIntervalSince1970) })
             return .init(result.diagnostic == "frontmost" ? .confirmed : (result.diagnostic == "dispatched" ? .sent : .unavailable), message: result.message)
         }
+        add("desktop.snapStatus") { _ in
+            let status = await AgenticMouseSnap.check()
+            return .init(.confirmed, ["ready": status == .ready, "status": status.rawValue, "message": status.message] as [String: Any])
+        }
+        add("desktop.snap", "action", ["bundleId": .text, "placement": .oneOf(WindowPlacement.allCases.map(\.rawValue))]) { [model] request in
+            let matches = model.desktopCommands.snapCandidates.filter { $0.id == request.string("bundleId") }
+            guard matches.count == 1, let app = matches.first,
+                  let placement = WindowPlacement(rawValue: request.string("placement")) else {
+                throw HControlFailure.unavailable("Choose one running app and a window size.")
+            }
+            try request.checkExpiry()
+            let result = await model.desktopCommands.snap(app, to: placement, expires: request.expires)
+            return .init(result == .ok ? .confirmed : (result == .uncertain || result == .constrained ? .unknown : .unavailable), message: result.message)
+        }
         add("desktop.zoom", "action", ["direction": .oneOf(ZoomDirection.allCases.map(\.rawValue))]) { [model] request in
             guard let direction = ZoomDirection(rawValue: request.string("direction")) else { throw HControlFailure.invalid("Unknown zoom direction.") }
             var sent = false

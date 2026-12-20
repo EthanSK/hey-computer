@@ -1259,6 +1259,7 @@ extension GateModel {
         case .backPhrase: return historyDetectors.finalizationWait(.back, range: range)
         case .forwardPhrase: return historyDetectors.finalizationWait(.forward, range: range)
         case .showVoicePhrase: return showVoiceDetector.finalizationWait(over: range)
+        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return snapDetector.finalizationWait(over: range)
         case .showTranscriptionPhrase: return showTranscriptionDetector.finalizationWait(over: range)
         case .agentFlowPhrase: return agentFlowDetector.finalizationWait(over: range)
         case .stopAgentFlowPhrase: return stopAgentFlowDetector.finalizationWait(over: range)
@@ -1808,6 +1809,8 @@ extension GateModel {
     }
     let micLight = MicLight()
     private(set) var lumaBeat = LumaBeatBridge()
+    private var snapDetector = StandaloneWake()
+    private var snapMatches: [NamedWindowSnap] = []
     private var lightDetector = StandaloneWake()
     private(set) var lightActions: [MicLightAction] = []
     // Match full disabled forms as blockers. A removed “Stop Lights Action
@@ -2156,6 +2159,15 @@ extension GateModel {
     }
     @Published var showVoicePhrase = PhraseSlot.showVoicePhrase.savedValue() {
         didSet { UserDefaults.standard.set(showVoicePhrase, forKey: "showVoicePhrase"); updatePhrases() }
+    }
+    @Published var leftHalfPhrase = PhraseSlot.leftHalfPhrase.savedValue() {
+        didSet { UserDefaults.standard.set(leftHalfPhrase, forKey: PhraseSlot.leftHalfPhrase.rawValue); updatePhrases() }
+    }
+    @Published var rightHalfPhrase = PhraseSlot.rightHalfPhrase.savedValue() {
+        didSet { UserDefaults.standard.set(rightHalfPhrase, forKey: PhraseSlot.rightHalfPhrase.rawValue); updatePhrases() }
+    }
+    @Published var fullWindowPhrase = PhraseSlot.fullWindowPhrase.savedValue() {
+        didSet { UserDefaults.standard.set(fullWindowPhrase, forKey: PhraseSlot.fullWindowPhrase.rawValue); updatePhrases() }
     }
     @Published var zoomInPhrase = PhraseSlot.zoomInPhrase.savedValue() {
         didSet { UserDefaults.standard.set(zoomInPhrase, forKey: "zoomInPhrase"); updatePhrases() }
@@ -3205,7 +3217,7 @@ extension GateModel {
         (configuredPatterns[.showTranscriptionPhrase] ?? []).contains { customOwnsNewStockPhrase($0, slot: .showTranscriptionPhrase) }
     }
     var phrasePatterns: [PhrasePattern] {
-        PhraseSlot.allCases.flatMap { patterns(for: $0) } + activeSwitchInputCommands.map(\.pattern) + activeSpeakerCommands.map(\.pattern) + notificationChatPatterns + lightActions.map(\.pattern)
+        PhraseSlot.allCases.filter { !$0.isWindowSize }.flatMap { patterns(for: $0) } + snapMatches.map(\.pattern) + activeSwitchInputCommands.map(\.pattern) + activeSpeakerCommands.map(\.pattern) + notificationChatPatterns + lightActions.map(\.pattern)
     }
     // Every phrase for an audio action, with the section that owns it, so the cue follows the match.
     private func patterns(for action: VoiceAudioPhrase) -> [(slot: PhraseSlot, pattern: PhrasePattern)] {
@@ -3298,6 +3310,9 @@ extension GateModel {
         case .setSpeedPhrase: return \.setSpeedPhrase
         case .codexWidthHalfPhrase: return \.codexWidthHalfPhrase
         case .codexWidePhrase: return \.codexWidePhrase
+        case .leftHalfPhrase: return \.leftHalfPhrase
+        case .rightHalfPhrase: return \.rightHalfPhrase
+        case .fullWindowPhrase: return \.fullWindowPhrase
         case .zoomInPhrase: return \.zoomInPhrase
         case .zoomOutPhrase: return \.zoomOutPhrase
         case .setZoomPhrase: return \.setZoomPhrase
@@ -4698,6 +4713,23 @@ extension GateModel {
                 info: ["command": command.rawValue, "decision": decision, "timing": evidence.timing])
         }
     }
+    private func performWindowSnap(_ match: NamedWindowSnap, id: UUID) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard !quitting, commandAvailability.isEnabled(match.placement.slot), repetitions.shouldRun(id),
+                  case .match(let current, _) = AppResolver.resolve(match.name, among: desktopCommands.snapCandidates,
+                    allowFuzzy: false, spellings: appNameSpellings), current == match.app else {
+                finishCommand(id, .failedBeforeDispatch, detail: "The named window is no longer available.", hasDispatched: false)
+                return
+            }
+            guard transferSpeech(id) else { return }
+            let result = await desktopCommands.snap(current, to: match.placement)
+            Diagnostics.shared.record("desktop.snap", info: ["placement": match.placement.rawValue, "outcome": result.rawValue])
+            let refused = result == .blocked || result == .unavailable || result == .noWindow
+            finishCommand(id, result == .ok ? .confirmed : (refused ? .failedBeforeDispatch : .unknown),
+                detail: result.message, hasDispatched: !refused)
+        }
+    }
     private func performAppCommands(_ candidates: [AppCommandCandidate], receipt: UUID? = nil) {
         for candidate in candidates {
             let target = appNameSpellings.commandTarget(candidate.name)
@@ -5252,6 +5284,12 @@ extension GateModel {
             return Set(switchInputNamedMicrophones.commands(prefixes: prefixes).map { PhraseList.key($0.pattern.text) })
         }
         return configuredPatterns.filter { $0.key != slot }.contains { entry in
+            if entry.key.isWindowSize {
+                // A suffix by itself has no action and cannot reserve an unrelated script.
+                guard entry.key == .rightHalfPhrase, commandAvailability.isEnabled(entry.key),
+                      let command = customScriptPhrases?.command(for: utterance),
+                      NamedWindowSnap.replacesWidthAlias(utterance, command: command) else { return false }
+            }
             if entry.key == .showChatPhrase, customScriptPhrases?.command(for: utterance) != nil { return false }
             return (entry.key == .rewindVideoPhrase ? configuredRewindPatterns : entry.key == .youtubeVolumePhrase ? configuredVideoVolumePatterns : entry.key == .outputVolumePhrase ? configuredOutputVolumePatterns : entry.key == .setZoomPhrase ? configuredSetZoomPatterns : entry.value).contains { pattern in
                 guard !customOwnsNewStockPhrase(pattern, slot: entry.key), !pattern.matches(in: words, forReservation: true).isEmpty else { return false }
@@ -5388,9 +5426,13 @@ extension GateModel {
         guard request.lowerBound >= 0, request.upperBound <= words.count, request.count > name.count,
               let start = ((request.lowerBound + 1)...(request.upperBound - name.count)).last(where: {
                   words[$0..<($0 + name.count)].elementsEqual(name) }) else { return }
+        highlightAppName(name, at: start, action: "app")
+    }
+
+    private func highlightAppName(_ name: [String], at start: Int, action: String) {
         let visible = commandContext.currentRange(start..<(start + name.count))
-        guard let mark = PhraseHighlights.Accepted(
-            argument: name.suffix(visible.count).joined(separator: " "), range: visible, in: transcript, action: "app",
+        guard !visible.isEmpty, let mark = PhraseHighlights.Accepted(
+            argument: name.suffix(visible.count).joined(separator: " "), range: visible, in: transcript, action: action,
             leadingWords: Array(name.dropLast(visible.count)))
         else { return }
         if !customTranscriptHighlights.contains(mark) { customTranscriptHighlights.append(mark) }
@@ -5412,6 +5454,8 @@ extension GateModel {
         musicPhraseDetector.reset()
         nextTrackDetector.reset(); historyDetectors.reset()
         showVoiceDetector.reset()
+        snapDetector.reset()
+        snapMatches.removeAll()
         showTranscriptionDetector.reset()
         agentFlowDetector.reset()
         stopAgentFlowDetector.reset()
@@ -5466,7 +5510,7 @@ extension GateModel {
         // R9 (Astra finding 1): value owners carry their own argument grammar into the continuation
         // search, so a malformed older value prefix is passed over for a later real owner. Titles,
         // app names and rewind durations keep accepting any words (nil). — Claude Opus 5.5
-        let commands = PhraseSlot.allCases.flatMap { slot in
+        let commands = PhraseSlot.allCases.filter { !$0.isWindowSize }.flatMap { slot in
             patterns(for: slot).map { ($0, slot.takesSpokenArgument, false, [.switchAppPhrase, .openAppPhrase, .showChatPhrase].contains(slot),
                                       ValueArgumentContinuation.predicate(for: slot)) }
         } + (activeSpeakerCommands + activeSwitchInputCommands).map { ($0.pattern, false, true, false, nil as ((ArraySlice<String>) -> Bool)?) }
@@ -6466,6 +6510,7 @@ extension GateModel {
         nextTrackDetector.audio(level: level, seconds: seconds, at: audioTime)
         historyDetectors.audio(level: level, seconds: seconds, at: audioTime)
         showVoiceDetector.audio(level: level, seconds: seconds, at: audioTime)
+        snapDetector.audio(level: level, seconds: seconds, at: audioTime)
         showTranscriptionDetector.audio(level: level, seconds: seconds, at: audioTime)
         agentFlowDetector.audio(level: level, seconds: seconds, at: audioTime)
         stopAgentFlowDetector.audio(level: level, seconds: seconds, at: audioTime)
@@ -6644,6 +6689,11 @@ extension GateModel {
         // R9 (Astra finding 2): each parsed value carries its real owner, trigger and match kind
         // from its own parser, so the resolver never assigns it to another same-start trigger.
         // R12 F6/G4: through the one shared source the transcript highlighter also reads.
+        let suffixes = WindowPlacement.allCases.flatMap { placement in
+            patterns(for: placement.slot).map { (placement, $0) }
+        }
+        snapMatches = NamedWindowSnap.matches(words: words, suffixes: suffixes,
+            spellings: appNameSpellings, running: { desktopCommands.snapCandidates }, custom: customScriptPhrases)
         let registered = phrasePatterns
         let completeArguments = ValueArgumentEvidence.arguments(in: text, timings: timings, patterns: registered)
         // LITERAL POLICY: one shared sequence from the actual enabled registry, including full
@@ -6726,6 +6776,7 @@ extension GateModel {
         candidates.append(contentsOf: bareInputRanges)
         var ending = commandSequence.ending
         ending.bothGaps = currentTiming.both
+        ending.protectSpeak = commandTiming.protectsSpeak(enabled: commandTimingEnabled)
         ending.utteranceStarts = commandContext.sentenceBeginnings
         ending.sentenceBreaks = sentenceBreaks
         ending.finalized = commandContext.finalized
@@ -6823,6 +6874,7 @@ extension GateModel {
         nextTrackDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         historyDetectors.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         showVoiceDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
+        snapDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         showTranscriptionDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         agentFlowDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         if !lightPatterns.isEmpty { lightDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings) }
@@ -6865,6 +6917,7 @@ extension GateModel {
             guard let video = VideoCommand.allCases.first(where: { $0.slot == slot }) else { return false }
             return videoPhraseDetectors.permitsRepeat(video, in: range)
         case .showVoicePhrase: return showVoiceDetector.permitsFixedRepeat(in: range)
+        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return snapDetector.permitsFixedRepeat(in: range)
         case .showTranscriptionPhrase: return showTranscriptionDetector.permitsFixedRepeat(in: range)
         case .agentFlowPhrase: return agentFlowDetector.permitsFixedRepeat(in: range)
         case .stopAgentFlowPhrase: return stopAgentFlowDetector.permitsFixedRepeat(in: range)
@@ -7033,6 +7086,7 @@ extension GateModel {
             nextTrackDetector.cancelPending(patterns: patterns(for: .nextTrackPhrase), endPatterns: endPatterns)
             historyDetectors.cancelPending(aliases: historyPatterns, endPatterns: endPatterns)
             showVoiceDetector.cancelPending(patterns: patterns(for: .showVoicePhrase), endPatterns: endPatterns)
+            snapDetector.cancelPending(patterns: snapMatches.map(\.pattern), endPatterns: endPatterns)
             showTranscriptionDetector.cancelPending(patterns: patterns(for: .showTranscriptionPhrase), endPatterns: endPatterns)
             agentFlowDetector.cancelPending(patterns: patterns(for: .agentFlowPhrase), endPatterns: endPatterns)
             lightDetector.cancelPending(patterns: lightPatterns, endPatterns: endPatterns)
@@ -7341,6 +7395,29 @@ extension GateModel {
                 return detector.occurrences.map { $0.words }
             }
             return []
+        }
+        let placements = snapMatches.map(\.pattern)
+        if let first = placements.first,
+           snapDetector.poll(at: Diagnostics.now, phrase: first.text, similar: false, rejectNegated: true,
+                patterns: placements, directOnly: true, collectOccurrences: true, utteranceEnded: utteranceEnded) {
+            for occurrence in snapDetector.occurrences {
+                guard let i = occurrence.patternIndex, snapMatches.indices.contains(i),
+                      !commandContext.claimedByApp(in: occurrence.words) else { continue }
+                let match = snapMatches[i]
+                starts.add(covering: occurrence.words) { [self] in
+                    guard !quitting, commandAvailability.isEnabled(match.placement.slot) else { return }
+                    let key = match.placement.slot.rawValue
+                    if let id = reserveSpeech(key, target: match.app.id, range: occurrence.words,
+                        measuredFinalizationWait: occurrence.finalizationWait, revealHome: false,
+                        serialGroup: "desktop.snap", startsAtOwner: true,
+                        onAccepted: { [self] _ in
+                            highlightAppName(PhraseMatcher.words(match.name), at: occurrence.words.lowerBound, action: key)
+                        },
+                        repeatAction: { [weak self] in self?.performWindowSnap(match, id: $0) }) {
+                        performWindowSnap(match, id: id)
+                    }
+                }
+            }
         }
         // Room names are data from the same Hue catalogue as the picker. Route
         // them through ordinary phrase timing, title protection and once-only claims.

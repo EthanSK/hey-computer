@@ -965,6 +965,7 @@ import FluidAudio
                 var text = slot.defaultText, action = slot.rawValue
                 if let audio = VoiceAudioAction.allCases.first(where: { $0.slots.contains(slot) }) { action = audio.rawValue }
                 switch slot {
+                case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: text = "Fixture Editor " + text
                 case .switchAppPhrase, .openAppPhrase: text += " Fixture Editor"; action = "app"
                 case .spotifyVolumePhrase, .outputVolumePhrase, .youtubeVolumePhrase: text += " plus ten"
                 case .setSpeedPhrase: text += " fast"

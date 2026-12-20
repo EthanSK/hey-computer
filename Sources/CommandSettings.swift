@@ -73,6 +73,10 @@ struct CommandTimingPicker: View {
             .accessibilityIdentifier("commandTimingMode")
             .help(isValid ? CommandTimingCopy.commandHelp : CommandTimingCopy.loadFailure)
             .disabled(!isValid)
+            if isValid && mode == .inherited && appEnabled && commandKey == PhraseSlot.unsilencePhrase.rawValue {
+                Text("Speak and Speak again also need a pause before them.").font(.caption)
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if !isValid {
                 Text(CommandTimingCopy.loadFailure).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -209,12 +213,13 @@ struct CommandRejectionWordsEditor: View {
 enum CommandTimingCopy {
     static let title = "Sentence timing"
     static let commandHelp = "Choose when you need to pause around this command."
-    static let appHelp = "Wait for a pause after commands. Go back and Zoom in also need a pause before them."
+    private static let startHelp = "Also pause before Go back, Zoom in, Speak, Speak again and commands that open apps, switch apps or size windows."
+    static let appHelp = "Wait for a pause after commands. " + startHelp
     static let loadFailure = "Command timing settings couldn’t be read. Saved choices have been kept."
     static var detail: String {
         let gap = CommandEnding.threshold.formatted(.number.precision(.fractionLength(1)))
         let videoGap = CommandEnding.videoBackGap.formatted(.number.precision(.fractionLength(1)))
-        return "Usually, pause for \(gap) seconds after the full command. Include any name, number or duration. If you keep talking, Hey Mac skips it.\n\nGo back and Zoom in also need a pause before them. This helps ignore phrases like “as we zoom in”. Choose Before and after for any command that runs too easily.\n\nYou can chain complete commands together. During video, most commands need no pause. Before and after still applies, and Go back waits \(videoGap) seconds at the end."
+        return "Usually, pause for \(gap) seconds after the full command. Include any name, number or duration. If you keep talking, Hey Mac skips it.\n\n\(startHelp) This helps ignore phrases like “as we zoom in”. Choose Before and after for any command that runs too easily.\n\nYou can chain complete commands together. During video, most commands need no pause. Before and after still applies, and Go back waits \(videoGap) seconds at the end."
     }
 }
 

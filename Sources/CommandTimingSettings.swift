@@ -21,7 +21,15 @@ struct CommandTimingSettings: Equatable {
     }
     // Ethan’s “layers of sensitivity”. Keep an inherited recommendation
     // separate from an explicit choice, including when the app switch is off.
-    static let sensitive: Set<String> = [PhraseSlot.backPhrase.rawValue, PhraseSlot.zoomInPhrase.rawValue]
+    // Open, Show and Switch all resolve through the same Home command. Ethan
+    // heard "open code" in a video. Require the start gap even during playback.
+    static let sensitive: Set<String> = [PhraseSlot.backPhrase.rawValue, PhraseSlot.zoomInPhrase.rawValue,
+        PhraseSlot.switchAppPhrase.rawValue, PhraseSlot.leftHalfPhrase.rawValue]
+    // "Speak" can be part of narration. Only this wording (including
+    // "Speak again") needs the extra start gap in the restore command.
+    func protectsSpeak(enabled: Bool) -> Bool {
+        enabled && mode(for: PhraseSlot.unsilencePhrase.rawValue) == .inherited
+    }
     static func inheritedMode(for command: String, enabled: Bool) -> Mode {
         enabled ? (sensitive.contains(command) ? .both : .timed) : .literal
     }

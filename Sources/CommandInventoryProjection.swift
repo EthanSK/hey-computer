@@ -109,6 +109,12 @@ import Foundation
             row.conditionalSpellings = [.init(text: FinalizedEndSpelling.spelling,
                 requires: "wholeFinalUtteranceInIdentifiedEligibleActiveCallWithoutOtherOwner")]
         }
+        if slot == .unsilencePhrase, commandTiming.protectsSpeak(enabled: commandTimingEnabled) {
+            let protected = row.phrases.filter { $0.issue == nil }
+                .flatMap { [$0.text] + $0.effectiveSpellings + $0.derivedPlurals }
+                .filter { PhrasePattern.isSpeak(PhraseMatcher.words($0)[...]) }
+            if !protected.isEmpty { row.beforeAndAfterPhrases = protected }
+        }
         if slot == .switchInputPhrase { row.targets = inventoryInputs() }
         if slot == .switchAppPhrase || slot == .openAppPhrase {
             // Dynamic installed/running app lookup remains at the real action. Explicitly empty
@@ -276,6 +282,7 @@ private extension PhraseSlot {
             return "\(level.lowerBound)…\(level.upperBound)% or \(directions) (+/-/−) \(delta.lowerBound)…+\(delta.upperBound) percentage points, or undo/redo" + (self == .youtubeVolumePhrase ? " with compatible bridge" : "")
         case .setSpeedPhrase: return CodexSpeed.allCases.map(\.rawValue).joined(separator: "/") + " (also ultra fast), or undo/redo"
         case .setZoomPhrase: return "25…500% or undo/redo (Chrome tab)"
+        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return "running app name BEFORE the phrase (Agentic Mouse)"
         case .switchAppPhrase, .openAppPhrase: return "app name, up to \(AppCommandDetector.maximumNameWords) words"
         case .showChatPhrase: return (model.showChatPinnedOnly ? "pinned " : "") + "chat title, up to \(ShowChatPhrase.maximumTitleWords) words"
         case .switchInputPhrase: return "[microphone name]"
@@ -299,6 +306,7 @@ private extension PhraseSlot {
         case .silentPhrase, .silencePhrase: return ["shortcut.silenceSpeakers"]
         case .unsilencePhrase: return ["shortcut.unsilenceSpeakers"]
         case .showVoicePhrase: return ["voice.show"]
+        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return ["desktop.snap"]
         case .switchAppPhrase, .openAppPhrase: return ["desktop.open"]
         case .switchInputPhrase: return ["input.selectConfigured"]
         case .zoomInPhrase, .zoomOutPhrase: return ["desktop.zoom"]
