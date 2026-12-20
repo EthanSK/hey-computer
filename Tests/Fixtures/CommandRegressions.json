@@ -2418,6 +2418,90 @@
       }
     },
     {
+      "id": "SNAP-LEFT-01",
+      "slot": "leftHalfPhrase",
+      "polarity": "positive",
+      "text": "Fixture left half",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "leftHalfPhrase:fixture.active"
+        ]
+      },
+      "arguments": [
+        "Fixture"
+      ]
+    },
+    {
+      "id": "SNAP-LEFT-N1",
+      "slot": "leftHalfPhrase",
+      "polarity": "negative",
+      "text": "Fixture left",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "half is required"
+      }
+    },
+    {
+      "id": "SNAP-RIGHT-01",
+      "slot": "rightHalfPhrase",
+      "polarity": "positive",
+      "text": "Fixture right half",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "rightHalfPhrase:fixture.active"
+        ]
+      },
+      "arguments": [
+        "Fixture"
+      ]
+    },
+    {
+      "id": "SNAP-RIGHT-N1",
+      "slot": "rightHalfPhrase",
+      "polarity": "negative",
+      "text": "Fixture right",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "half is required"
+      }
+    },
+    {
+      "id": "SNAP-FULL-01",
+      "slot": "fullWindowPhrase",
+      "polarity": "positive",
+      "text": "Fixture full screen",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "fullWindowPhrase:fixture.active"
+        ]
+      },
+      "arguments": [
+        "Fixture"
+      ]
+    },
+    {
+      "id": "SNAP-FULL-N1",
+      "slot": "fullWindowPhrase",
+      "polarity": "negative",
+      "text": "Qzxv full",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "unknown app name"
+      }
+    },
+    {
       "id": "INPUT-01",
       "slot": "switchInputPhrase",
       "polarity": "positive",
