@@ -24,7 +24,7 @@ A site workflow edit moved `main` while [the 1.11.117 build](https://github.com/
 
 Run `zsh scripts/test.sh`, `zsh scripts/test-command-regressions.sh` and `zsh scripts/test-control-integration.sh` serially on the final inputs. Compare the installed Xcode with the pin in the Release workflow. Read any failed job and verify the correction locally before pushing. For signing changes, `python3 scripts/test-release.py` exercises the Apple failures offline.
 
-The signing helper can retry an unavailable timestamp once with the same arguments. It submits an archive only once. After Apple returns the ID, a transient connection failure during status polling can resume once for that exact ID. Publication still requires acceptance, stapling and the signed update checks.
+The signing helper can retry an unavailable timestamp once with the same arguments. It submits an archive only once. After Apple returns the ID, temporary connection failures during status checks use bounded backoff for that exact ID. The wait schedule lives in [apple-signing.py](scripts/apple-signing.py). A rejected submission or a different ID stops the release. Publication still requires acceptance, stapling and the signed update checks.
 
 ## Hosted signing setup
 

@@ -8,7 +8,7 @@ Use `bash docs/type/prepare.sh` and its `--check` mode on the final site. Testin
 
 The hosted Xcode 26.6 compiler timed out on an inferred arithmetic expression in a test that compiled locally on 27.3. Use explicit sample types for complex audio fixtures. Run the full command and control checks on the final inputs and check which Xcode actually built them. A local pass cannot prove another compiler accepts the code.
 
-Apple timestamp failures can occur on a single nested signature. A network interruption after a notarization upload can also fail the status read. Keep the retry on that component or on the existing submission ID. Cover both with injected failures in `scripts/test-release.py`. Never retry an uncertain upload, relax verification or publish again to fix a download error.
+Apple timestamp failures can occur on a single nested signature. A network interruption after a notarization upload can also fail the status read. Keep the retry on that component or on the existing submission ID. [The hosted runner](https://github.com/EthanSK/hey-mac/actions/runs/50688473078/job/156409949848) lost its connection twice within a second after an upload. Space out status retries so the connection has time to recover. Cover both with injected failures in `scripts/test-release.py`. Never retry an uncertain upload, relax verification or publish again to fix a download error.
 
 ## 20 December 2026 — Keep the two audio histories aligned
 

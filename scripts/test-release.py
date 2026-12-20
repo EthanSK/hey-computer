@@ -14,6 +14,7 @@ import threading
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -53,28 +54,41 @@ class AppleSigning(unittest.TestCase):
                     apple.sign(self.signing)
                 self.assertEqual(run.call_count, expected)
 
-    def test_offline_during_wait_resumes_the_same_upload(self):
+    @patch.object(time, "sleep")
+    def test_offline_during_wait_resumes_the_same_upload(self, sleep):
         upload = self.result(json.dumps({"id": self.submission}))
         offline = self.result(error="Error: HTTPError(error: Error Domain=NSURLErrorDomain Code=-1009)")
         accepted = {"id": self.submission, "status": "Accepted"}
-        with patch.object(apple.subprocess, "run", side_effect=[upload, offline, self.result(json.dumps(accepted))]) as run:
+        # The hosted Mac dropped offline twice in under a second. Exercise
+        # the observed failure and both other supported connection errors.
+        dropped = self.result(error="Error Domain=NSURLErrorDomain Code=-1005")
+        timeout = self.result(error="Error Domain=NSURLErrorDomain Code=-1001")
+        responses = [upload, offline, offline, dropped, timeout, self.result(json.dumps(accepted))]
+        with patch.object(apple.subprocess, "run", side_effect=responses) as run:
             self.assertEqual(apple.notarize("Test.zip", self.options), accepted)
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 15, 30, 60])
             common = [*self.options, "--output-format", "json"]
             self.assertEqual([c.args[0] for c in run.call_args_list],
                              [["xcrun", "notarytool", "submit", "Test.zip", *common]] +
-                             [["xcrun", "notarytool", "wait", self.submission, *common]] * 2)
+                             [["xcrun", "notarytool", "wait", self.submission, *common]] * 5)
 
-    def test_failed_or_ambiguous_notarization_stays_failed(self):
+    @patch.object(time, "sleep")
+    def test_failed_or_ambiguous_notarization_stays_failed(self, sleep):
         upload = self.result(json.dumps({"id": self.submission}))
         offline = self.result(error="NSURLErrorDomain Code=-1009")
         denied = self.result(error="HTTP status code: 401")
         wrong = self.result(json.dumps({"id": "00000000-0000-4000-8000-000000000000", "status": "Accepted"}))
         rejected = self.result(json.dumps({"id": self.submission, "status": "Invalid"}))
-        for responses in ([offline], [upload, denied], [upload, wrong], [upload, rejected], [upload, offline, offline]):
+        for responses in ([offline], [upload, denied], [upload, wrong], [upload, rejected],
+                          [upload, offline, denied], [upload, offline, wrong], [upload, offline, rejected],
+                          [upload] + [offline] * 6):
+            sleep.reset_mock()
             with self.subTest(responses=responses), patch.object(apple.subprocess, "run", side_effect=responses) as run:
                 with self.assertRaises(SystemExit):
                     apple.notarize("Test.zip", self.options)
                 self.assertEqual(run.call_count, len(responses))
+                self.assertEqual([call.args[0] for call in sleep.call_args_list],
+                                 [5, 15, 30, 60, 120][:max(0, len(responses) - 2)])
                 self.assertEqual(sum(c.args[0][2] == "submit" for c in run.call_args_list), 1)
 
 

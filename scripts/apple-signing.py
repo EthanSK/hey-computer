@@ -4,20 +4,24 @@ import json
 import re
 import subprocess
 import sys
+import time
 import uuid
 
 
-def invoke(command, transient=None):
-    for attempt in range(2):
+def invoke(command, transient=None, *, retry_delays=()):
+    for delay in (*retry_delays, None):
         result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if result.returncode == 0:
             if result.stderr:
                 print(result.stderr, file=sys.stderr, end="")
             return result.stdout
-        if attempt or not transient or not transient(result.stderr):
+        if delay is None or not transient or not transient(result.stderr):
             raise SystemExit(result.stderr.strip() or f"{command[0]} failed ({result.returncode})")
-        step = "Code signing timestamp" if command[0] == "codesign" else "Notarization status"
-        print(f"{step} unavailable. Retrying this step once.", file=sys.stderr)
+        if delay:
+            print(f"Notarization status unavailable. Checking again in {delay} seconds.", file=sys.stderr)
+            time.sleep(delay)
+        else:
+            print("Code signing timestamp unavailable. Retrying this step once.", file=sys.stderr)
 
 
 def sign(args):
@@ -25,7 +29,7 @@ def sign(args):
     def timestamp_unavailable(message):
         return "--timestamp" in args and "--force" in args and message.strip().endswith(
             ": The timestamp service is not available.")
-    invoke(["codesign", *args], timestamp_unavailable)
+    invoke(["codesign", *args], timestamp_unavailable, retry_delays=(0,))
 
 
 def notarize(archive, auth):
@@ -40,7 +44,10 @@ def notarize(archive, auth):
     def disconnected(message):
         return re.search(r"\bNSURLErrorDomain Code=-(?:1009|1005|1001)\b", message)
 
-    result = json.loads(invoke([*tool, "wait", identifier, *options], disconnected))
+    # An immediate retry failed on the same outage as the first status read.
+    # Only the read for this submission may wait for the network to recover.
+    result = json.loads(invoke([*tool, "wait", identifier, *options], disconnected,
+                               retry_delays=(5, 15, 30, 60, 120)))
     if str(uuid.UUID(result["id"])) != identifier or result["status"] != "Accepted":
         raise SystemExit(f"Notarization {identifier} was not accepted or did not match")
     return result
