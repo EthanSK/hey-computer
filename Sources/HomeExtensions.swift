@@ -356,7 +356,9 @@ struct VideoSpeechSetting: View {
                 .toggleStyle(.checkbox)
                 .disabled(disabled && !model.pauseVideoDuringCodexReplies)
                 .accessibilityIdentifier("pauseVideoDuringCodexReplies")
-                .help("Pause a Chrome video during spoken replies in a Codex Voice call. This works with the microphone option off.")
+                .help(disabled && !model.pauseVideoDuringCodexReplies
+                      ? "Turn on a video command in Agent Flow Bridge first."
+                      : "Pause a Chrome video during spoken replies in a Codex Voice call. This works with the microphone option off.")
             if model.pauseVideoDuringCodexReplies && !disabled {
                 VideoReplyStatus(monitor: model.videoMonitor)
             }
