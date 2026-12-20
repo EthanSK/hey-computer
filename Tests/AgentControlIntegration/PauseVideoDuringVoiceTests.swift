@@ -47,7 +47,7 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
                 XCTAssertEqual(edges.count, 2, "\(scenario) \(edges)")
                 guard edges.count == 2 else { continue }
                 XCTAssertTrue((15360...17280).contains(edges[0]), scenario)
-                XCTAssertTrue((stop+4800...stop+7040).contains(edges[1]), scenario)
+                XCTAssertTrue((stop+3520...stop+5120).contains(edges[1]), scenario)
             } else { XCTAssertEqual(edges, [], scenario) }
         }
     }
@@ -65,19 +65,142 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         }
     }
 
+    private actor ReplySource: VideoReplyReading {
+        var current = VideoReplyObservation.quiet
+        func set(_ value: VideoReplyObservation) { current = value }
+        func read(quietMilliseconds: Int) -> VideoReplyObservation { current }
+    }
+
+    @MainActor func testIndependentReplySwitchManualPlayAndLossOfCall() async throws {
+        let bridge = Bridge(), listener = SpeechListener(diagnostics: nil)
+        let source = ReplySource()
+        var sessions = 0
+        let video = PauseVideoDuringVoice(bridge: bridge, reference: VideoSpeechReference()) {
+            sessions += 1
+            return source
+        }
+        func follow(_ call: String? = nil, command: Bool = true) {
+            video.follow(listener, listening: false, enabled: false, hasVideoCommand: command,
+                         reduce: true, replyCall: call)
+        }
+        func change(_ value: VideoReplyObservation) async throws {
+            await source.set(value)
+            for _ in 0..<80 {
+                if video.monitor.reply == value { return }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            XCTFail("Missing reply update")
+        }
+        follow()
+        follow("test", command: false)
+        XCTAssertEqual(sessions, 0)
+        follow("test")
+        follow("test")
+        XCTAssertNil(listener.onLiveMicrophone)
+        XCTAssertEqual(sessions, 1)
+        try await change(.speaking)
+        video.follow(listener, listening: false, enabled: false, hasVideoCommand: true,
+                     reduce: true, uncertainCall: true)
+        XCTAssertTrue(bridge.releases.isEmpty)
+        await source.set(.unavailable)
+        follow("test")
+        try await change(.unavailable)
+        XCTAssertTrue(bridge.releases.isEmpty)
+        try await change(.speaking)
+        try await change(.quiet)
+        XCTAssertEqual(bridge.acquisitions.count, 1)
+        XCTAssertEqual(bridge.releases, bridge.acquisitions)
+        try await change(.speaking)
+        video.manualControl()
+        try await change(.unavailable)
+        try await change(.speaking)
+        XCTAssertEqual(bridge.acquisitions.count, 2)
+        try await change(.quiet)
+        try await change(.speaking)
+        follow()
+        XCTAssertEqual(bridge.acquisitions.count, 3)
+        XCTAssertEqual(bridge.releases, bridge.acquisitions)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(video.monitor.reply)
+        XCTAssertEqual(bridge.acquisitions.count, 3)
+    }
+
+    func testReplySpeechUsesOneQuietPeriodAndResetsOnNewSpeech() {
+        let silence = [Float](repeating: 0, count: VideoSpeechDetector.hop)
+        for ms in [200, 500, 1100, 3000] {
+            var detector = VideoReplyDetector(), pos = 0
+            func feed(_ speech: Bool, gap: Bool = false) -> VideoReplyObservation {
+                let right = (0..<silence.count).map { i -> Float in
+                    let t = Double(pos+i) / 8000
+                    return speech ? Float(sin(1390*t) * (0.1 + 0.07 * cos(43*t))) : 0
+                }
+                pos += silence.count
+                return detector.consume((silence, right, gap), quietMilliseconds: ms)
+            }
+            for _ in 0..<4 { _ = feed(false) }
+            XCTAssertEqual(feed(false), .quiet)
+            for _ in 0..<6 { _ = feed(true) }
+            XCTAssertEqual(feed(true), .speaking)
+            let hops = (ms + 39) / 40
+            for _ in 1..<hops { XCTAssertEqual(feed(false), .speaking) }
+            for _ in 0..<5 { XCTAssertEqual(feed(true), .speaking) }
+            XCTAssertEqual(feed(false, gap: true), .collecting)
+            for _ in 1..<hops { XCTAssertEqual(feed(false), .speaking) }
+            XCTAssertEqual(feed(false), .quiet)
+        }
+    }
+
+    func testReplyTapIgnoresSilenceClicksAndConstantTones() {
+        var d = VideoReplyDetector()
+        for step in 0..<75 {
+            let x = (0..<320).map { i -> Float in
+                if step == 10 && i == 45 { return 0.7 }
+                if step < 24 { return 0 }
+                return Float(0.15 * sin(2 * .pi * 440 * Double(i + step * 320) / 8000))
+            }
+            XCTAssertNotEqual(d.consume((x, x, false), quietMilliseconds: 500), .speaking)
+        }
+    }
+
+    func testOnlyVerifiedCodexAudioCanDriveReplies() {
+        typealias Discovery = VoiceClarityDiscovery
+        func process(_ id: UInt32, _ pid: pid_t, _ bundle: String, _ argument: String) -> Discovery.AudioProcess {
+            .init(object: id, pid: pid_t(id), parent: pid, executable: bundle + "/Contents/Helpers/Audio",
+                  arguments: [argument], runningOutput: true, outputDevices: [42])
+        }
+        let app = "/Applications/Codex.app", service = Discovery.audioServiceArgument
+        let reply = process(1, 72, app, service)
+        let other = [process(2, 16, "/Applications/Chrome.app", service), process(3, 72, app, "GPU"),
+                     process(4, 72, "/Applications/Chrome.app", service), process(5, 22, app, service)]
+        func matches(_ list: [Discovery.AudioProcess]) -> [Discovery.AudioProcess] {
+            Discovery.voiceHelpers(codexPID: 72, codexBundlePath: app, processes: list)
+        }
+        XCTAssertEqual(matches(other), [])
+        XCTAssertEqual(matches(other + [reply]), [reply])
+        var gate = VoiceClarityCallGate()
+        gate.observe(.init(presence: .active, callIdentifier: "stale"))
+        XCTAssertNil(gate.callIdentifier)
+        gate.observe(.init(presence: .active, callIdentifier: "a", verifiedCallIdentifier: "a"))
+        XCTAssertEqual(gate.callIdentifier, "a")
+        gate.observe(.init(presence: .inactive, callIdentifier: nil))
+        XCTAssertNil(gate.callIdentifier)
+    }
+
+
     @MainActor func testCommandMicWithoutCallPausesAndResumesTheSameVideo() async throws {
         // Route synthetic frames through the actual listener callback and worker.
         // No call identity, transcript, device, system tap or browser.
         let bridge = Bridge(), reference = VideoSpeechReference()
         let listener = SpeechListener(diagnostics: nil)
-        let video = PauseVideoDuringVoice(bridge: bridge, reference: reference)
-        func follow(listening: Bool = true, enabled: Bool = true, command: Bool = true) {
+        let source = ReplySource()
+        let video = PauseVideoDuringVoice(bridge: bridge, reference: reference, replyReader: { source })
+        func follow(listening: Bool = true, enabled: Bool = true, command: Bool = true, reply: String? = nil) {
             video.follow(listener, listening: listening, enabled: enabled,
-                         hasVideoCommand: command, reduce: true)
+                         hasVideoCommand: command, reduce: true, replyCall: reply)
         }
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
         var position = 0
-        func feed(voice: Bool, playback: Bool) async throws {
+        func feed(voice: Bool, playback: Bool, late: Bool = false) async throws {
             let frames = 960
             let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
             buffer.frameLength = AVAudioFrameCount(frames)
@@ -92,16 +215,20 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
                 samples[index] = 0.20 * speaker + (voice ? local : 0)
             }
             position += frames
-            try await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: .milliseconds(85))
+            let time = ProcessInfo.processInfo.systemUptime
+            let callback = try XCTUnwrap(listener.onLiveMicrophone)
+            if late {
+                callback(buffer, time, false)
+                try await Task.sleep(for: .milliseconds(18))
+            }
             stereo.withUnsafeMutableBytes { bytes in
                 var buffers = AudioBufferList(mNumberBuffers: 1,
                     mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(bytes.count),
                                           mData: bytes.baseAddress))
                 reference.receive(&buffers, rate: 8000)
             }
-            let time = ProcessInfo.processInfo.systemUptime
-            let callback = try XCTUnwrap(listener.onLiveMicrophone)
-            callback(buffer, time, false)
+            if !late { callback(buffer, time, false) }
             for _ in 0..<100 {
                 if video.monitor.points.last?.time == time { return }
                 try await Task.sleep(for: .milliseconds(3))
@@ -121,13 +248,23 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         XCTAssertNil(diagnostic["afterDbFS"])
         XCTAssertNil(diagnostic["reductionPercent"])
         XCTAssertTrue(bridge.acquisitions.isEmpty)
-        try await feed(voice: false, playback: true)
+        for _ in 0..<4 { try await feed(voice: false, playback: true, late: true) }
         XCTAssertTrue(bridge.acquisitions.isEmpty)
         for _ in 0..<3 { try await feed(voice: true, playback: true) }
         XCTAssertEqual(bridge.acquisitions.count, 1)
-        follow()
+        await source.set(.speaking)
+        follow(reply: "confirmed-call")
+        for _ in 0..<8 { try await feed(voice: false, playback: true) }
+        XCTAssertEqual(video.monitor.reply, .speaking)
+        XCTAssertEqual(bridge.acquisitions.count, 1)
         XCTAssertTrue(bridge.releases.isEmpty)
-        for _ in 0..<9 { try await feed(voice: false, playback: true) }
+        for _ in 0..<3 { try await feed(voice: true, playback: true) }
+        await source.set(.quiet)
+        try await feed(voice: true, playback: true)
+        XCTAssertEqual(video.monitor.reply, .quiet)
+        XCTAssertTrue(bridge.releases.isEmpty)
+        XCTAssertEqual(bridge.acquisitions.count, 1)
+        for _ in 0..<8 { try await feed(voice: false, playback: true) }
         XCTAssertEqual(bridge.releases, bridge.acquisitions)
         XCTAssertEqual(video.monitor.points.last?.reason, .playback)
         for _ in 0..<3 { try await feed(voice: true, playback: true) }
@@ -195,7 +332,8 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
               FileManager.default.fileExists(atPath: home + "/control-fixture-owner") else { throw XCTSkip("Needs isolated app profile") }
         let key = PauseVideoDuringVoice.preference
         let reduction = PauseVideoDuringVoice.reductionPreference
-        let saved = [key, reduction].map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        let reply = PauseVideoDuringVoice.repliesPreference, delay = PauseVideoDuringVoice.quietPreference
+        let saved = [key, reduction, reply, delay].map { ($0, UserDefaults.standard.object(forKey: $0)) }
         defer { for (name, value) in saved { UserDefaults.standard.set(value, forKey: name) } }
         for (name, _) in saved { UserDefaults.standard.removeObject(forKey: name) }
         let model = GateModel(enableSpotifyControl: false)
@@ -206,6 +344,8 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         }
         XCTAssertTrue(model.pauseVideoDuringVoice)
         XCTAssertTrue(model.reduceMacAudioDuringVoice)
+        XCTAssertFalse(model.pauseVideoDuringCodexReplies)
+        XCTAssertEqual(model.videoResumeQuietMilliseconds, 500)
         for value in [false, true] {
             let read = try await control.handle(request("settings.read"))
             let before = try XCTUnwrap(read.result as? [String: Any])
@@ -221,6 +361,15 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
             _ = try await control.handle(request("settings." + reduction, ["value": value, "revision": try XCTUnwrap(after["revision"] as? String)]))
             XCTAssertEqual(model.reduceMacAudioDuringVoice, value)
             XCTAssertEqual(GateModel(enableSpotifyControl: false).reduceMacAudioDuringVoice, value)
+            for (setting, requested) in [(reply, !value as Any), (delay, (value ? 350 : 1500) as Any)] {
+                let current = try await control.handle(request("settings.read"))
+                let values = try XCTUnwrap(current.result as? [String: Any])
+                _ = try await control.handle(request("settings." + setting, ["value": requested,
+                    "revision": try XCTUnwrap(values["revision"] as? String)]))
+            }
+            let restored = GateModel(enableSpotifyControl: false)
+            XCTAssertEqual(restored.pauseVideoDuringCodexReplies, !value)
+            XCTAssertEqual(restored.videoResumeQuietMilliseconds, value ? 350 : 1500)
             XCTAssertEqual(model.pauseVideoDuringVoice, value)
         }
     }
@@ -278,7 +427,7 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
             if !bridge.releases.isEmpty && release == nil { release = i }
         }
         XCTAssertTrue((start...start+1600).contains(first ?? -1))
-        XCTAssertTrue((stop+4800...stop+7040).contains(release ?? -1))
+        XCTAssertTrue((stop+3520...stop+5120).contains(release ?? -1))
         XCTAssertEqual(bridge.acquisitions.count, 1)
         XCTAssertEqual(bridge.renewals, bridge.acquisitions)
         XCTAssertEqual(bridge.releases, bridge.acquisitions)
@@ -316,7 +465,7 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
             XCTAssertEqual(edges.count, 2, "Hum at \(frequency) Hz, transitions \(edges)")
             guard edges.count == 2 else { continue }
             XCTAssertTrue((16_000...17_920).contains(edges[0]), "\(edges)")
-            XCTAssertTrue((28_800...31_040).contains(edges[1]), "\(edges)")
+            XCTAssertTrue((27_520...29_120).contains(edges[1]), "\(edges)")
         }
     }
 
@@ -337,6 +486,21 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         }
         d.discontinuity()
         XCTAssertNil(d.measuredDelay)
+    }
+
+    func testOldMacAudioCannotStandInForTheNextWordOrBeCountedTwice() {
+        let reference = VideoSpeechReference()
+        let audio = [Float](repeating: 0.08, count: 2 * VideoSpeechDetector.window)
+        audio.withUnsafeBytes { bytes in
+            var input = AudioBufferList(mNumberBuffers: 1,
+                mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(bytes.count),
+                                      mData: UnsafeMutableRawPointer(mutating: bytes.baseAddress)))
+            reference.receive(&input, rate: 8000)
+        }
+        XCTAssertNotNil(reference.snapshot())
+        XCTAssertNil(reference.snapshot(covering: ProcessInfo.processInfo.systemUptime + 0.04))
+        XCTAssertEqual(reference.takeReply()?.left.count, VideoSpeechDetector.window)
+        XCTAssertNil(reference.takeReply())
     }
 
     func testFreshSilentReferenceCanOnlyFinishAnExistingTurnAfterDropout() {

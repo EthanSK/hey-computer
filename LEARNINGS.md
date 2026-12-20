@@ -1,5 +1,11 @@
 # Hey Computer engineering notes
 
+## 20 December 2026 — Test playback arriving after the microphone
+
+Test negative callback skew as well as a delayed speaker. With a short acoustic path, a Mac reference 8–32 ms behind the mic produced repeated pauses during recorded dialogue alone. Give it one analysis hop to catch up before comparing, outside recognition. Never use stale history as evidence of a nearby voice. This reproduction does not identify the sound in a particular room.
+
+Keep the Mac comparison and verified Codex audio separate. A global tap cannot say which app spoke. Both triggers count the quiet interval in parallel and share a single browser hold. Check both handover directions, lost callbacks and manual playback before changing either endpoint.
+
 ## 19 December 2026 — Automatic video pauses without a recognised word
 
 The earlier word requirement below is historical. Test automatic pauses with no transcript events. Commands still use the recogniser. Measure both the first pause and the last release over simultaneous voices, changing playback delay, steady hum and taps. A close voice can match an unrelated syllable elsewhere in a long playback history. Keep the last confirmed delay separate from that weaker match.

@@ -1,7 +1,7 @@
 import Accelerate
 import Foundation
 
-// Ethan's “Pause video when speaking” listens for nearby speech over Mac playback.
+// Ethan's “Pause video while speaking” listens for nearby speech over Mac playback.
 // Both streams are reduced to the same speech band. Estimate the acoustic path
 // afresh on each window, so an old gain or Bluetooth delay cannot become a
 // permanent subtraction. No voiceprint or transcription. — GPT-6.3 Astra
@@ -9,7 +9,14 @@ struct VideoSpeechDetector {
     static let rate = 8000
     static let hop = 320
     static let window = 2 * hop
-    private static let quietHops = 18
+    static let hopSeconds = Double(hop) / Double(rate)
+    static let defaultQuietMilliseconds = 500
+    static let quietRange = 200...3000
+    var quietMilliseconds = Self.defaultQuietMilliseconds
+    private var quietHops: Int {
+        let ms = min(Self.quietRange.upperBound, max(Self.quietRange.lowerBound, quietMilliseconds))
+        return (ms * Self.rate + 1000 * Self.hop - 1) / (1000 * Self.hop)
+    }
     // Compare the whole Mac mix, including delayed AirPlay playback. Start
     // with a short valid history and grow it without delaying a new call.
     static let minimumHistory = window
@@ -39,7 +46,7 @@ struct VideoSpeechDetector {
     }
 
     // Count only observed audio. A gap in either stream is never evidence
-    // of silence. Allow 720 ms for breaths between words.
+    // of silence. Each source counts the same quiet window in parallel.
     // — GPT-6.3 Astra
     mutating func observe(_ mic: [Float], left: [Float], right: [Float]) -> Bool {
         guard mic.count == Self.window, right.count == left.count,
@@ -111,13 +118,13 @@ struct VideoSpeechDetector {
         if !local { noise.observe(levels.after) }
         recent = (recent << 1 | (local ? 1 : 0)) & 15
         let votes = recent.nonzeroBitCount
-        quiet = local && votes >= 2 ? 0 : min(quiet + 1, Self.quietHops)
+        quiet = local && (speaking || votes >= 2) ? 0 : min(quiet + 1, quietHops)
         // Two strong frames or three voiced frames in four. With weak
         // speech over steady noise, require the fourth frame to agree.
-        // No wait for a word. An isolated tap cannot prolong a turn either.
+        // No wait for a word. Any voiced frame can extend an existing turn.
         if local, votes >= (weakInNoise ? 4 : 3) || (close && closeFrame) { speaking = true }
         closeFrame = close
-        if quiet == Self.quietHops { speaking = false }
+        if quiet == quietHops { speaking = false }
         return speaking
     }
 

@@ -13,6 +13,7 @@ final class VideoSpeechReference: @unchecked Sendable {
     private var l = VideoSpeechBand(), r = VideoSpeechBand()
     private var last = 0.0
     private var proved = false
+    private var discontinuous = false
     private var dropped = false // Written and read only on the serial HAL callback.
     func receive(_ input: UnsafePointer<AudioBufferList>, rate: Double) {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
@@ -26,6 +27,7 @@ final class VideoSpeechReference: @unchecked Sendable {
             l = VideoSpeechBand()
             r = VideoSpeechBand()
             proved = false
+            discontinuous = true
             dropped = false
         }
         last = now
@@ -40,12 +42,31 @@ final class VideoSpeechReference: @unchecked Sendable {
             count = min(left.count, count + 1)
         }
     }
-    func snapshot(finishingTurn: Bool = false) -> (left: [Float], right: [Float])? {
+    // Only a process-specific tap has a consumer for this stream. Consume
+    // complete, new blocks once so stale history cannot renew a pause. — GPT-6.3 Astra
+    func takeReply() -> (left: [Float], right: [Float], gap: Bool)? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard count > 0, ProcessInfo.processInfo.systemUptime - last < 0.15 else { return nil }
+        let size = min(count, VideoSpeechDetector.rate / 4)
+        let start = (index + left.count - size) % left.count
+        func slice(_ channel: [Float]) -> [Float] {
+            if start < index { return Array(channel[start..<index]) }
+            return Array(channel[start...]) + channel[..<index]
+        }
+        defer { count = 0; discontinuous = false }
+        return (slice(left), slice(right), discontinuous || count > size)
+    }
+
+    func snapshot(finishingTurn: Bool = false, covering capture: Double? = nil) -> (left: [Float], right: [Float])? {
         lock.lock()
         defer { lock.unlock() }
         // A denied tap can return silent buffers. Require actual playback
         // to start. After a lost callback the paused video may stay silent
         // until we release it. Fresh silence can finish an existing turn.
+        // A recently delivered tap can still predate this entire syllable.
+        // Allow for timestamp rounding only. Found and fixed by GPT-6.3 Astra.
+        if let capture, last + 0.002 < capture { return nil }
         guard proved || finishingTurn, count >= VideoSpeechDetector.minimumHistory,
               ProcessInfo.processInfo.systemUptime - last < 0.15 else { return nil }
         let start = (index + left.count - count) % left.count
@@ -61,8 +82,8 @@ final class VideoSpeechReference: @unchecked Sendable {
     }
 }
 
-// Private, unmuted system mix. Active only while listening for speech
-// with automatic pauses and filtering enabled. Never selects a device, captures a second mic or renders audio.
+// Private, unmuted tap of either the reference mix or one verified Codex service.
+// Never selects a device, captures a second mic or renders audio.
 // Creation and destruction run on the same serial queue. — GPT-6.3 Astra
 final class VideoSpeechTap {
     private var tap = AudioObjectID(0), device = AudioObjectID(0)
@@ -82,10 +103,20 @@ final class VideoSpeechTap {
         return Int(samples.rounded())
     }
 
-    func start() -> Bool {
-        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+    enum Source { case mac, codex(AudioObjectID) }
+
+    func start(_ source: Source) -> Bool {
+        let description: CATapDescription
+        switch source {
+        case .mac:
+            description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+            description.name = "Hey Computer · Pause video while speaking"
+        case .codex(let id):
+            guard id != kAudioObjectUnknown else { return false }
+            description = CATapDescription(stereoMixdownOfProcesses: [id])
+            description.name = "Hey Computer · Pause video while Codex speaks"
+        }
         description.isPrivate = true
-        description.name = "Hey Computer · Pause video when speaking"
         description.uuid = UUID()
         description.muteBehavior = .unmuted
         guard AudioHardwareCreateProcessTap(description, &tap) == noErr else { return false }

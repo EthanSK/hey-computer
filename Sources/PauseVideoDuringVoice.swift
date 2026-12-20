@@ -12,7 +12,7 @@ import Foundation
     private var renewal = 0.0
     var onResult: ((NotificationReplyCoordinator.MediaHold) -> Void)?
     init(_ bridge: NotificationReplyVideoHolding) { self.bridge = bridge }
-    func observe(speaking: Bool, now: Double) {
+    func observe(speaking: Bool, now: Double, source: String = "microphone") {
         guard speaking else { finish(); return }
         if let owner {
             if now >= renewal {
@@ -27,7 +27,7 @@ import Foundation
         bridge.acquire(id) { [weak self] state in
             guard self?.owner == id else { return }
             self?.onResult?(state)
-            Diagnostics.shared.record("voice.video.hold", info: ["state": String(describing: state)])
+            Diagnostics.shared.record("voice.video.hold", info: ["state": String(describing: state), "source": source])
         }
     }
     func finish() {
@@ -42,12 +42,24 @@ import Foundation
 @MainActor final class PauseVideoDuringVoice {
     static let preference = "pauseVideoDuringVoice"
     static let reductionPreference = "reduceMacAudioDuringVoice"
+    static let repliesPreference = "pauseVideoDuringCodexReplies"
+    static let quietPreference = "videoResumeQuietMilliseconds"
     let monitor = VideoSpeechMonitor()
+    private let replyReader: () -> any VideoReplyReading
+    private var replyTask: Task<Void, Never>?
+    private var replyCall: String?
+    private var replyActive = false
+    private var replyMissing = false
+    private var replyManual = false
+    private var quietMilliseconds = VideoSpeechDetector.defaultQuietMilliseconds
+    private var reducing = false
     private let worker: VideoSpeechWorker
     private let suppliedBridge: NotificationReplyVideoHolding?
     private lazy var turn: VideoSpeechTurn = {
         let turn = VideoSpeechTurn(suppliedBridge ?? NotificationReplyVideoHold(requireBoundPlayer: true))
-        turn.onResult = { [weak self] result in self?.monitor.bridgeResult(result) }
+        turn.onResult = { [weak self] result in
+            if let self, self.speaking { self.monitor.bridgeResult(result) }
+        }
         return turn
     }()
     private var evidence = VideoSpeechDecision()
@@ -58,17 +70,79 @@ import Foundation
         didSet { if oldValue != speaking { onSpeech?(speaking) } }
     }
 
-    init(bridge: NotificationReplyVideoHolding? = nil, reference: VideoSpeechReference? = nil) {
+    init(bridge: NotificationReplyVideoHolding? = nil, reference: VideoSpeechReference? = nil,
+         replyReader: @escaping () -> any VideoReplyReading = { VideoReplyAudio() }) {
         worker = VideoSpeechWorker(reference: reference)
         suppliedBridge = bridge
+        self.replyReader = replyReader
+    }
+
+    deinit { replyTask?.cancel() }
+
+    private func followReplies(_ identifier: String?, uncertain: Bool) {
+        if uncertain {
+            // Losing proof of a call stops the tap. It cannot prove the
+            // speaker finished, so don't release or renew on that basis.
+            replyTask?.cancel()
+            replyTask = nil
+            replyCall = nil
+            replyMissing = true
+            monitor.setReply(nil)
+            return
+        }
+        guard identifier != replyCall || (identifier == nil && replyMissing) else { return }
+        replyTask?.cancel()
+        replyTask = nil
+        replyCall = identifier
+        if identifier == nil || !replyMissing {
+            replyActive = false
+            replyManual = false
+            replyMissing = false
+        }
+        monitor.setReply(nil)
+        guard let identifier else { return }
+        let reader = replyReader()
+        replyTask = Task { [weak self] in
+            while !Task.isCancelled, let delay = self?.quietMilliseconds {
+                let value = await reader.read(quietMilliseconds: delay)
+                guard !Task.isCancelled, let self, self.replyCall == identifier else { return }
+                self.observeReply(value)
+                try? await Task.sleep(for: .seconds(VideoSpeechDetector.hopSeconds))
+            }
+        }
+    }
+
+    private func observeReply(_ value: VideoReplyObservation) {
+        guard value != .collecting else { return }
+        monitor.setReply(value)
+        replyMissing = value == .unavailable
+        if replyMissing { return }
+        if value == .quiet { replyManual = false }
+        replyActive = value == .speaking && !replyManual
+        reconcile(freshSpeech: replyActive)
+    }
+
+    // Each detector counts the same quiet interval in parallel. One browser
+    // owner spans both voices, including handovers and short gaps. — GPT-6.3 Astra
+    private func reconcile(freshSpeech: Bool = false) {
+        let active = speaking || (replyActive && !replyMissing)
+        // Quiet callbacks from the other source cannot keep stale speech alive.
+        if active && !freshSpeech { return }
+        if !active && (evidence.waitingForEndpoint || replyActive) { return }
+        turn.observe(speaking: active, now: ProcessInfo.processInfo.systemUptime,
+                     source: speaking ? "microphone" : "codex")
     }
 
     // Follow the one live command listener, even outside Codex Voice.
-    // Switching the graph on or off never starts or stops a microphone.
+    // Switching the graph on or off never starts or stops a microphone. — GPT-6.3 Astra
     func follow(_ listener: SpeechListener, listening: Bool, enabled: Bool,
-                hasVideoCommand: Bool, reduce: Bool) {
+                hasVideoCommand: Bool, reduce: Bool, replyCall: String? = nil, uncertainCall: Bool = false,
+                quietMilliseconds: Int = VideoSpeechDetector.defaultQuietMilliseconds) {
+        self.quietMilliseconds = quietMilliseconds
+        followReplies(hasVideoCommand ? replyCall : nil, uncertain: hasVideoCommand && uncertainCall)
+        defer { reconcile() }
         let inactive: String?
-        if !enabled { inactive = "Pause video when speaking is off" }
+        if !enabled { inactive = "Pause video while speaking is off" }
         else if !hasVideoCommand { inactive = "Turn on a video command in Agent Flow Bridge" }
         else if !listening { inactive = "Waiting for the command microphone" }
         else { inactive = nil }
@@ -76,7 +150,7 @@ import Foundation
         guard running != active || monitor.reducing != reduce || monitor.inactiveReason != inactive else { return }
         generation = UUID()
         listener.onLiveMicrophone = nil
-        if running { turn.finish() }
+        reducing = reduce
         speaking = false
         running = active
         evidence.reset(at: ProcessInfo.processInfo.systemUptime)
@@ -88,19 +162,37 @@ import Foundation
     }
 
     func manualControl() {
-        guard running else { return }
+        guard running || replyCall != nil || replyActive else { return }
+        replyManual = replyCall != nil || replyActive
+        replyActive = false
         generation = UUID()
         evidence.reset(at: ProcessInfo.processInfo.systemUptime, manualControl: true)
         turn.finish()
         speaking = false
-        monitor.manualControl()
+        if running { monitor.manualControl() }
     }
 
     private func receive(_ frame: AVAudioPCMBuffer, at time: Double, gap: Bool) {
         guard running else { return }
-        if gap { generation = UUID(); evidence.interrupt(at: time); monitor.unavailable() }
+        if gap { generation = UUID(); evidence.interrupt(at: time); speaking = false; monitor.unavailable() }
         let token = generation
-        worker.process(frame, time: time, gap: gap, hasOwner: turn.hasOwner) { [weak self] decision in
+        // The mic can arrive before its matching playback callback. Comparing
+        // it with only older samples classified restarted dialogue as speech.
+        // Give the reference one analysis hop to catch up, off the command path.
+        // Found and fixed by GPT-6.3 Astra.
+        if reducing {
+            DispatchQueue.main.asyncAfter(deadline: .now() + VideoSpeechDetector.hopSeconds) { [weak self] in
+                guard let self, self.generation == token else { return }
+                self.compare(frame, at: time, gap: gap, token: token)
+            }
+        } else {
+            compare(frame, at: time, gap: gap, token: token)
+        }
+    }
+
+    private func compare(_ frame: AVAudioPCMBuffer, at time: Double, gap: Bool, token: UUID) {
+        worker.process(frame, time: time, gap: gap, hasOwner: turn.hasOwner,
+                       quietMilliseconds: quietMilliseconds) { [weak self] decision in
             guard let self, self.generation == token, self.running,
                   ProcessInfo.processInfo.systemUptime - time < 0.30 else { return }
             guard let decision else {
@@ -121,10 +213,7 @@ import Foundation
                                                levels: decision.levels, at: time)
             self.speaking = self.evidence.active
             self.monitor.observe(levels: decision.levels, reason: reason, at: time)
-            // A missing reference is not a request to resume playback.
-            if !self.evidence.waitingForEndpoint {
-                self.turn.observe(speaking: self.speaking, now: time)
-            }
+            self.reconcile(freshSpeech: self.speaking)
         }
     }
 }
@@ -171,8 +260,9 @@ private final class VideoSpeechWorker: @unchecked Sendable {
         last = 0
     }
     func process(_ buffer: AVAudioPCMBuffer, time: Double, gap: Bool, hasOwner: Bool,
-                 result: @escaping @MainActor (Observation?) -> Void) {
+                 quietMilliseconds: Int, result: @escaping @MainActor (Observation?) -> Void) {
         queue.async { [self] in
+            detector.quietMilliseconds = quietMilliseconds
             let hz = buffer.format.sampleRate
             guard let samples = buffer.floatChannelData?[0], (8000...384000).contains(hz),
                   ProcessInfo.processInfo.systemUptime - time < 0.25 else {
@@ -185,14 +275,14 @@ private final class VideoSpeechWorker: @unchecked Sendable {
             if !attempted {
                 attempted = true
                 let input = VideoSpeechTap()
-                if input.start() {
+                if input.start(.mac) {
                     tap = input
                     detector.outputDelay = VideoSpeechTap.outputDelay()
                 } else { Diagnostics.shared.record("voice.video.reference_unavailable") }
             }
             let source = suppliedReference ?? tap?.reference
             let reference: (left: [Float], right: [Float])? = reducing
-                ? source?.snapshot(finishingTurn: hasOwner && detector.speaking) : ([], [])
+                ? source?.snapshot(finishingTurn: hasOwner && detector.speaking, covering: time) : ([], [])
             // Do not carry mic-only samples into the first playback comparison.
             if gap || time - last > 0.30 || rate != hz || paired != (reference != nil) { reset() }
             paired = reference != nil

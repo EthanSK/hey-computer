@@ -14,6 +14,10 @@ import SwiftUI
     enum State: Equatable {
         case inactive, waiting, live(VideoSpeechDecision.Reason)
     }
+    @Published private(set) var reply: VideoReplyObservation?
+    func setReply(_ value: VideoReplyObservation?) {
+        if reply != value { reply = value }
+    }
     @Published private(set) var state = State.inactive
     @Published private(set) var points = [Point]()
     @Published private(set) var paused = [Double]()
@@ -127,7 +131,7 @@ struct VideoReductionSetting: View {
             .accessibilityIdentifier("reduceMacAudioDuringVoice")
             .help("Filter sound from your Mac out of the microphone check for automatic video pauses.")
         Text(model.reduceMacAudioDuringVoice
-             ? "Only affects automatic video pauses. Hey Computer checks for speech after filtering out matching Mac playback. Other voices nearby can still pause a video."
+             ? "Filters matching Mac playback out of the microphone check. Other nearby voices can still pause a video."
              : "Video dialogue can trigger a pause. Turn this on to compare the mic with Mac audio.")
             .foregroundStyle(.secondary).font(.caption).fixedSize(horizontal: false, vertical: true)
     }

@@ -344,15 +344,32 @@ struct VideoSpeechSetting: View {
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Toggle("Pause video when speaking", isOn: $model.pauseVideoDuringVoice)
+            Toggle("Pause video while speaking", isOn: $model.pauseVideoDuringVoice)
                 .toggleStyle(.checkbox)
                 .disabled(disabled && !model.pauseVideoDuringVoice)
                 .accessibilityIdentifier("pauseVideoDuringVoice")
                 .help(disabled ? "Turn on a video command first." : "Pause a Chrome video when the command microphone picks up nearby speech.")
             Text(disabled ? "Turn on a video command in Agent Flow Bridge to use this." :
-                 "While Hey Computer is listening, nearby speech can pause a video. It resumes when you stop speaking. No Voice call is needed.")
+                 "Uses the command microphone while Hey Computer is listening. No Voice call is needed.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if showReduction { VideoReductionSetting(model: model) }
+            Toggle("Pause video while Codex speaks", isOn: $model.pauseVideoDuringCodexReplies)
+                .toggleStyle(.checkbox)
+                .disabled(disabled && !model.pauseVideoDuringCodexReplies)
+                .accessibilityIdentifier("pauseVideoDuringCodexReplies")
+                .help("Pause a Chrome video during spoken replies in a Codex Voice call. This works with the microphone option off.")
+            if model.pauseVideoDuringCodexReplies && !disabled {
+                VideoReplyStatus(monitor: model.videoMonitor)
+            }
+            if showReduction {
+                Stepper(value: $model.videoResumeQuietMilliseconds, in: VideoSpeechDetector.quietRange, step: 50) {
+                    Text("Resume after \(model.videoResumeQuietMilliseconds) ms of quiet").monospacedDigit()
+                }
+                .accessibilityIdentifier("videoResumeQuietMilliseconds")
+                .help("Wait for a gap in speech before resuming the same video. 500 ms is half a second.")
+                Text("With both options on, the video waits for you and Codex to finish speaking.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                VideoReductionSetting(model: model)
+            }
             HStack {
                 Button("View audio graph", systemImage: "chart.xyaxis.line") {
                     openWindow(id: VideoSpeechMonitor.windowID)
@@ -363,6 +380,23 @@ struct VideoSpeechSetting: View {
                     Label("Voice detected", systemImage: "waveform").font(.caption)
                 }
             }
+        }
+    }
+}
+
+private struct VideoReplyStatus: View {
+    @ObservedObject var monitor: VideoSpeechMonitor
+
+    var body: some View {
+        Text(message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var message: String {
+        switch monitor.reply {
+        case .unavailable: return "Waiting for Codex audio"
+        case .speaking: return "Codex speech detected"
+        case .quiet: return "Listening for a Codex reply"
+        case .collecting, nil: return "Waiting for a Codex Voice call"
         }
     }
 }

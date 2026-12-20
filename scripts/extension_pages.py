@@ -32,7 +32,7 @@ FEATURES = {
         ["Follow the Bridge installer instructions for the Mac app and its Chrome extension.",
          "Open the extension in the Chrome profile you use for video. Check the Bridge connection, then enable its commands in Hey Computer under Home → Commands → Agent Flow Bridge.",
          "Play a supported video. Try “Pause video” or “Rewind video twenty”. To enlarge the page, try “Set zoom 150”."],
-        "Player controls vary by site. For automatic pauses, check Pause video when speaking under More Settings. View audio graph shows what the mic hears before and after filtering Mac sound. Other nearby voices can also count. YouTube volume changes the player’s own level. Chrome may share a zoom setting across pages on the same site.",
+        "Player controls vary by site. Under More Settings, choose Pause video while speaking or Pause video while Codex speaks. Set how long to wait before resuming. View audio graph shows what the mic hears before and after filtering Mac sound. Other nearby voices can also count. YouTube volume changes the player’s own level. Chrome may share a zoom setting across pages on the same site.",
         ("Install Agent Flow Bridge","https://github.com/EthanSK/AgentFlow/tree/main/companions/youtube-bridge#install"),
         [("Pause video","01:42","The Chrome player pauses here."),("Rewind video twenty","01:22","The playhead moves back 20 seconds."),("Set zoom 150","150%","The current site is enlarged.")]),
     "codex-voice": (

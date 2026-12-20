@@ -44,6 +44,7 @@ extension HAgentControl {
             "automaticListening": \.automaticListening, "similarPhrases": \.similarPhrases, "bringHomeForward": \.bringHomeForward,
             "stopSkydiveBeforeVoice": \.stopSkydiveBeforeVoice,
             PauseVideoDuringVoice.preference: \.pauseVideoDuringVoice,
+            PauseVideoDuringVoice.repliesPreference: \.pauseVideoDuringCodexReplies,
             PauseVideoDuringVoice.reductionPreference: \.reduceMacAudioDuringVoice,
             "commandLightPulse": \.commandLightPulse,
             "showChatPinnedOnly": \.showChatPinnedOnly, "restoreVideoMusicState": \.restoreVideoMusicState,
@@ -125,6 +126,9 @@ extension HAgentControl {
         }
         write("settings.notificationReplyIdleSeconds", ["value": .integer(10...180)]) { [model] request in model.notificationReplies.settings.idleSeconds = request.integer("value") }
         write("settings.notificationReplySeconds", ["value": .integer(10...180)]) { [model] request in model.notificationReplies.settings.replySeconds = request.integer("value") }
+        write("settings." + PauseVideoDuringVoice.quietPreference, ["value": .integer(VideoSpeechDetector.quietRange)]) { [model] request in
+            model.videoResumeQuietMilliseconds = request.integer("value")
+        }
         write("settings." + AgentFlowRecording.intervalKey, ["value": .integer(AgentFlowRecording.intervalRange)]) { [model] request in
             model.agentFlowRecordingIntervalMilliseconds = request.integer("value")
         }
@@ -404,6 +408,8 @@ extension HAgentControl {
             "commandLightPulse": model.commandLightPulse,
             "stopSkydiveBeforeVoice": model.stopSkydiveBeforeVoice, "skydiveStopConfigured": model.skydiveStopConfigured,
             PauseVideoDuringVoice.preference: model.pauseVideoDuringVoice,
+            PauseVideoDuringVoice.repliesPreference: model.pauseVideoDuringCodexReplies,
+            PauseVideoDuringVoice.quietPreference: model.videoResumeQuietMilliseconds,
             PauseVideoDuringVoice.reductionPreference: model.reduceMacAudioDuringVoice,
             "restoreVideoMusicState": model.restoreVideoMusicState,
             "switchInputUseCommandMicrophone": model.switchInputUseCommandMicrophone,

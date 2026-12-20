@@ -624,16 +624,22 @@ enum VoiceClarityDiscovery {
         let inputStreams: Int
     }
 
+    // The isolated, unmuted video pause tap and Voice Clarity must identify
+    // the same Codex audio service, even before output starts. — GPT-6.3 Astra
+    static func voiceHelpers(codexPID: pid_t, codexBundlePath: String, processes: [AudioProcess]) -> [AudioProcess] {
+        let contents = URL(fileURLWithPath: codexBundlePath).resolvingSymlinksInPath().path + "/Contents/"
+        return processes.filter { process in
+            process.parent == codexPID && process.arguments?.contains(audioServiceArgument) == true
+                && process.executable.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path.hasPrefix(contents) } == true
+        }
+    }
+
     /// The exact helper: a direct child of the verified Codex app, inside its bundle, running
     /// Chromium's audio service, playing to one output stream in Float32. Anything else leaves
     /// Voice on its native path. — Claude Opus 5.5
     static func voiceRoute(codexPID: pid_t, codexBundlePath: String, processes: [AudioProcess],
                            device: (AudioObjectID) -> OutputDevice?) -> VoiceClarityRouteResult {
-        let contents = URL(fileURLWithPath: codexBundlePath).resolvingSymlinksInPath().path + "/Contents/"
-        let helpers = processes.filter { process in
-            process.parent == codexPID && process.arguments?.contains(audioServiceArgument) == true
-                && process.executable.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path.hasPrefix(contents) } == true
-        }
+        let helpers = voiceHelpers(codexPID: codexPID, codexBundlePath: codexBundlePath, processes: processes)
         guard !helpers.isEmpty else { return .unavailable(.voiceAudioNotFound) }
         guard helpers.count == 1, let helper = helpers.first else { return .unavailable(.voiceAudioAmbiguous) }
         guard helper.runningOutput, !helper.outputDevices.isEmpty else { return .unavailable(.voiceAudioIdle) }

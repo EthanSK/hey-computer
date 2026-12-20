@@ -2064,7 +2064,7 @@ extension GateModel {
     }
     private let videoSpeech = PauseVideoDuringVoice()
     @Published private(set) var nearbyVoiceDetected = false
-    // “Pause video when speaking” starts on and remembers an explicit opt-out. — GPT-6.3 Astra
+    // “Pause video while speaking” starts on and remembers an explicit opt-out. — GPT-6.3 Astra
     @Published var pauseVideoDuringVoice = UserDefaults.standard.object(forKey: PauseVideoDuringVoice.preference) as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(pauseVideoDuringVoice, forKey: PauseVideoDuringVoice.preference)
@@ -2077,6 +2077,23 @@ extension GateModel {
             updateVideoSpeech()
         }
     }
+    private var videoReplyGate = VoiceClarityCallGate()
+    private var videoCallUncertain = false
+    @Published var pauseVideoDuringCodexReplies = UserDefaults.standard.bool(forKey: PauseVideoDuringVoice.repliesPreference) {
+        didSet {
+            UserDefaults.standard.set(pauseVideoDuringCodexReplies, forKey: PauseVideoDuringVoice.repliesPreference)
+            updateVideoSpeech()
+        }
+    }
+    @Published var videoResumeQuietMilliseconds: Int = {
+        let saved = UserDefaults.standard.integer(forKey: PauseVideoDuringVoice.quietPreference)
+        return VideoSpeechDetector.quietRange.contains(saved) ? saved : VideoSpeechDetector.defaultQuietMilliseconds
+    }() {
+        didSet {
+            UserDefaults.standard.set(videoResumeQuietMilliseconds, forKey: PauseVideoDuringVoice.quietPreference)
+            updateVideoSpeech()
+        }
+    }
     var videoMonitor: VideoSpeechMonitor { videoSpeech.monitor }
     var hasVideoCommand: Bool { HomeIntegration.video.commands.contains(where: commandAvailability.isEnabled) }
     private func updateVideoSpeech() {
@@ -2084,7 +2101,10 @@ extension GateModel {
         // Codex call and its mute switch don't own that microphone.
         videoSpeech.follow(listener, listening: enabled && detectionRunning && !checkingSpeech && !quitting,
                            enabled: pauseVideoDuringVoice, hasVideoCommand: hasVideoCommand,
-                           reduce: reduceMacAudioDuringVoice)
+                           reduce: reduceMacAudioDuringVoice,
+                           replyCall: pauseVideoDuringCodexReplies && !quitting ? videoReplyGate.callIdentifier : nil,
+                           uncertainCall: pauseVideoDuringCodexReplies && !quitting && videoCallUncertain,
+                           quietMilliseconds: videoResumeQuietMilliseconds)
     }
 
     @Published var restoreVideoMusicState = VideoMusicResumeContext.enabled() {
@@ -3995,6 +4015,13 @@ extension GateModel {
                 self.observeReceiptCall(state.presence, call: state.callIdentifier)
                 self.spotifyVolume.observe(state)
                 self.voiceClarity.observe(state)
+                let previousCall = self.videoReplyGate.callIdentifier
+                self.videoReplyGate.observe(state)
+                let uncertain = state.presence != .inactive && self.videoReplyGate.callIdentifier == nil
+                if previousCall != self.videoReplyGate.callIdentifier || uncertain != self.videoCallUncertain {
+                    self.videoCallUncertain = uncertain
+                    self.updateVideoSpeech()
+                }
                 self.voicePeerPriority.observe(state)
                 self.voiceStatusRefresh.observe(state.presence, at: state.observedAt)
                 self.scheduleObservedVoiceEnd()
