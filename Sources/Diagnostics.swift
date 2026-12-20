@@ -13,6 +13,51 @@ final class Diagnostics: @unchecked Sendable {
     private let dateFormatter = ISO8601DateFormatter()
     private let recentLock = NSLock()
     private var recent: [String] = []
+    // Only the primary app can open this window. Headless helpers and
+    // test processes must never renew, cancel or append to it.
+    private var temporary: DevelopmentTiming?
+    func startDevelopmentTiming(build: String?) {
+        queue.async { [self] in
+            let window = DevelopmentTiming(directory: directory)
+            guard let deadline = window.start(build: build, now: Date()) else { return }
+            temporary = window
+            window.append("started", at: Date())
+            queue.asyncAfter(wallDeadline: .now() + max(0, deadline.timeIntervalSinceNow)) { [weak self, weak window] in
+                guard let self, let window, self.temporary === window else { return }
+                self.stopTiming()
+            }
+            measureMainQueue(window)
+        }
+    }
+    private func measureMainQueue(_ window: DevelopmentTiming) {
+        // At most one outstanding probe. A blocked main thread must not
+        // create a queue of work that runs just as it recovers.
+        queue.asyncAfter(deadline: .now() + 1) { [weak self, weak window] in
+            guard let self, let window, self.temporary === window else { return }
+            if window.expired(at: Date()) { self.stopTiming(); return }
+            let sent = Self.now
+            DispatchQueue.main.async {
+                let elapsed = (Self.now - sent) * 1_000
+                self.queue.async {
+                    guard self.temporary === window else { return }
+                    if elapsed >= 100 { window.append("main.wait", at: Date(), numbers: ["wait_ms": elapsed]) }
+                    self.measureMainQueue(window)
+                }
+            }
+        }
+    }
+    private func stopTiming() {
+        temporary?.clear()
+        temporary = nil
+    }
+    func developmentDeadline(stop: Bool = false) async -> Date? {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                if stop || temporary?.expired(at: Date()) == true { stopTiming() }
+                continuation.resume(returning: temporary?.deadline)
+            }
+        }
+    }
     init(directory: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/HelloChat"), limit: Int = 512 * 1024) {
         self.directory = directory; self.limit = limit
     }
@@ -44,6 +89,7 @@ final class Diagnostics: @unchecked Sendable {
         let time = Date()
         let systemLog = Self.emitsSystemLog
         queue.async { [self] in
+            temporary?.append(event, at: time, numbers: numbers, result: info["result"])
             var value: [String: Any] = ["time": dateFormatter.string(from: time), "event": event]
             for (key, number) in numbers where number.isFinite { value[key] = number }
             for (key, text) in info { value[key] = String(text.prefix(240)) }
@@ -232,4 +278,81 @@ final class Diagnostics: @unchecked Sendable {
     }
 
     func flush() { queue.sync {} }
+}
+
+// Confined to Diagnostics.queue. Keep extra measurements out of the normal
+// logs, system log and history. Only a build/deadline marker survives cleanup.
+final class DevelopmentTiming: @unchecked Sendable {
+    private struct Window: Codable {
+        let build: String
+        let deadline: Date
+    }
+    private let directory: URL
+    private var marker: URL { directory.appendingPathComponent(".development-window") }
+    private var log: URL { directory.appendingPathComponent("development-timing.jsonl") }
+    private var window: Window?
+    var deadline: Date? { window?.deadline }
+    init(directory: URL) { self.directory = directory }
+    func expired(at now: Date) -> Bool { guard let deadline else { return true }; return now >= deadline }
+
+    func start(build: String?, now: Date) -> Date? {
+        let files = FileManager.default
+        guard let build, !build.isEmpty else {
+            if files.fileExists(atPath: marker.path) { clear() }
+            return nil
+        }
+        do {
+            try files.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            if files.fileExists(atPath: marker.path) {
+                window = try JSONDecoder().decode(Window.self, from: Data(contentsOf: marker))
+            }
+            if window?.build != build {
+                if files.fileExists(atPath: log.path) { try files.removeItem(at: log) }
+                let next = Window(build: build, deadline: now.addingTimeInterval(3 * 60 * 60))
+                try JSONEncoder().encode(next).write(to: marker, options: .atomic)
+                window = next
+            }
+            if expired(at: now) { clear() }
+            return deadline
+        } catch {
+            clear()
+            return nil
+        }
+    }
+
+    func clear() {
+        if let window {
+            let stopped = Window(build: window.build, deadline: .distantPast)
+            try? JSONEncoder().encode(stopped).write(to: marker, options: .atomic)
+        }
+        window = nil
+        try? FileManager.default.removeItem(at: log)
+    }
+
+    func append(_ event: String, at now: Date, numbers: [String: Double] = [:], result: String? = nil) {
+        guard let window else { return }
+        guard !expired(at: now) else { clear(); return }
+        switch event {
+        case "started", "main.wait", "speech.performance", "speech.audio.expired", "speech.watchdog.late",
+             "speech.pipeline.stalled", "speech.context.discarded", "command.history", "micLight.commandPulse.unconfirmed": break
+        default: return
+        }
+        var row: [String: Any] = ["build": window.build, "time": now.timeIntervalSince1970, "event": event]
+        for key in ["age_ms","late_ms","ms","wait_ms","frames","gaps","queue_max_ms","inference_max_ms","text_updates","start_order"] {
+            if let number = numbers[key], number.isFinite { row[key] = number }
+        }
+        if let result, ["Running","Sent","Confirmed","Couldn’t run","Result unconfirmed","Superseded"].contains(result) {
+            row["result"] = result
+        }
+        guard var bytes = try? JSONSerialization.data(withJSONObject: row) else { return }
+        bytes.append(10)
+        let fd = open(log.path, O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0o600)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        var stats = stat()
+        guard fstat(fd, &stats) == 0, stats.st_mode & S_IFMT == S_IFREG, stats.st_uid == getuid(),
+              stats.st_nlink == 1, (stats.st_mode & 0o077) == 0 else { return }
+        if stats.st_size + off_t(bytes.count) > 1_048_576 && ftruncate(fd, 0) != 0 { return }
+        _ = bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+    }
 }

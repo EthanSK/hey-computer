@@ -558,6 +558,9 @@ import Darwin
                     Diagnostics.shared.record("voice.startup_skill.install", info: ["result": result.rawValue])
                 }
             } catch { Diagnostics.shared.failure("voice.startup_skill.install_failed", error) }
+            let development = Bundle.main.object(forInfoDictionaryKey: "HChatDevelopmentTiming") as? Bool == true
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+            Diagnostics.shared.startDevelopmentTiming(build: development ? build : nil)
             withExtendedLifetime(instance) { HelloChatApp.main() }
         } catch {
             fputs("Could not acquire HelloChat instance lock: \(error)\n", stderr)
@@ -3074,8 +3077,28 @@ struct SpotifyPermissionButton: View {
 struct DiagnosticsView: View {
     @State private var recent = ""
     @State private var showingRecent = false
+    @State private var timingDeadline: Date?
     var body: some View {
+        if let timingDeadline {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Extra timing checks are on until \(timingDeadline.formatted(date: .abbreviated, time: .shortened)).")
+                Text("Hey Mac deletes these local timings automatically. They don’t include words or audio.")
+                    .foregroundStyle(.secondary)
+                Button("Stop and clear timings", systemImage: "trash") {
+                    Task { self.timingDeadline = await Diagnostics.shared.developmentDeadline(stop: true) }
+                }
+                .help("Stop the extra checks for this build and delete their timings now.")
+            }
+        }
         Text("Timing and error logs exclude recognized words. Saved transcripts are in Transcript Archive. Audio isn't saved.").foregroundStyle(.secondary)
+            .task {
+                timingDeadline = await Diagnostics.shared.developmentDeadline()
+                if let timingDeadline {
+                    try? await Task.sleep(for: .seconds(max(0, timingDeadline.timeIntervalSinceNow)), clock: .continuous)
+                    guard !Task.isCancelled else { return }
+                    self.timingDeadline = await Diagnostics.shared.developmentDeadline()
+                }
+            }
         Button("Show logs in Finder", systemImage: "folder") {
             NSWorkspace.shared.activateFileViewerSelecting([Diagnostics.shared.directory.appendingPathComponent("events.jsonl")])
         }.accessibilityIdentifier("showDiagnosticLogs")

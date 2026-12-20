@@ -116,6 +116,10 @@ if $local_release; then
   python3 scripts/prepare-release.py --local --plist "$app/Contents/Info.plist" \
     --installed-plist "$installed_plist" \
     --commit "$source_commit" --output "$build_dir/local-release-manifest.json"
+  # Only private development installs can start the temporary timing window.
+  if [[ "${HEYMAC_DEVELOPMENT_TIMING:-0}" == 1 ]]; then
+    /usr/libexec/PlistBuddy -c 'Add :HChatDevelopmentTiming bool true' "$app/Contents/Info.plist"
+  fi
 else
   [[ "$HELLOCHAT_RELEASE_TAG" == "v$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" ]] || { echo 'Allocated release tag differs from source version.' >&2; exit 1; }
 fi

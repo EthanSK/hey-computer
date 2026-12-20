@@ -2,9 +2,43 @@ import Foundation
 import Darwin
 
 @main enum DiagnosticsTests {
+    static func testDevelopmentTiming(directory: URL) throws {
+        let files = FileManager.default
+        defer { try? files.removeItem(at: directory) }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let end = now.addingTimeInterval(10_800)
+        let path = directory.appendingPathComponent("development-timing.jsonl")
+        let first = DevelopmentTiming(directory: directory)
+        precondition(first.start(build: nil, now: now) == nil && !files.fileExists(atPath: directory.path))
+        precondition(first.start(build: "123", now: now) == end)
+        first.append("speech.performance", at: now, numbers: ["frames": 42, "secret": 10])
+        first.append("secret", at: now, result: "secret")
+        first.append("command.history", at: now, result: "secret")
+        first.append("command.history", at: now, result: "Sent")
+        let text = try String(contentsOf: path, encoding: .utf8)
+        precondition(!text.contains("secret") && text.contains("42") && text.contains("Sent"))
+        let next = DevelopmentTiming(directory: directory)
+        precondition(next.start(build: "123", now: now.addingTimeInterval(60)) == end)
+        next.append("main.wait", at: end, numbers: ["wait_ms": 4000])
+        precondition(!files.fileExists(atPath: path.path))
+        precondition(next.start(build: "123", now: end) == nil)
+        precondition(next.start(build: "124", now: end) != nil)
+        next.append("started", at: end)
+        next.clear()
+        precondition(!files.fileExists(atPath: path.path) && next.start(build: "124", now: end) == nil)
+        precondition(next.start(build: "125", now: end) != nil)
+        next.append("started", at: end)
+        precondition(DevelopmentTiming(directory: directory).start(build: "125", now: end.addingTimeInterval(11_000)) == nil)
+        precondition(!files.fileExists(atPath: path.path))
+        precondition(next.start(build: "126", now: end) != nil)
+        next.append("started", at: end)
+        precondition(DevelopmentTiming(directory: directory).start(build: nil, now: end) == nil)
+        precondition(!files.fileExists(atPath: path.path))
+    }
     static func main() throws {
         let directory = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
+        try testDevelopmentTiming(directory: directory.appendingPathComponent("private"))
         let log = Diagnostics(directory: directory, limit: 1024)
         for index in 0..<100 { log.record("fixture.event", numbers: ["index": Double(index)], info: ["scope": "test"]) }
         log.flush()
