@@ -242,7 +242,7 @@ Click **+** beside a heading to [add a custom command](#custom-commands) there. 
 
 Use a command’s gear to edit its phrases. The coloured dot sets the flash you see in Hey Mac. The light commands share one dot under **Lights Action**.
 
-**Command flash** in **Home → Commands → Lights Action** lets the Lights Action app briefly show the same colour on eligible lights that are already on. It starts off. Open a compatible version of Lights Action on this Mac and turn on Command flash. You can leave the microphone and music switches off. Hey Mac sends the colour, a request ID and a timestamp locally, without sending words or audio. Check **Last command** for the result.
+**Command flash** in **Home → Commands → Lights Action** lets the Lights Action app briefly show the same colour on eligible lights that are already on. It only flashes for **Sent** or **Confirmed**. A sent command can still have an unverified effect. It starts off. Open a compatible version of Lights Action on this Mac and turn on Command flash. You can leave the microphone and music switches off. Hey Mac sends the colour, a request ID and a timestamp locally, without sending words or audio. Check **Last command** for the result.
 
 **Agent Flow** handles dictation. **Agent Flow Bridge** handles browser video and Set zoom. Under **Commands**, Zoom in and Zoom out work across apps. Play music, Pause music and Next track use the Mac’s playback controls. Spotify’s own volume is under **Spotify**.
 

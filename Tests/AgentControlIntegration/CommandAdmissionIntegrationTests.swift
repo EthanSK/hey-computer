@@ -251,11 +251,7 @@ import XCTest
     }
     // No physical keys, sound, lamp changes or application launch. This is
     // recognition through the real command start, with both effects injected.
-    func testOnlyOneLampPulseForACompleteSpokenOccurrence() async throws {
-        let effects = Effects(), model = try model(effects, timing: true)
-        let saved = UserDefaults.standard.object(forKey: "commandLightPulse")
-        defer { UserDefaults.standard.set(saved, forKey: "commandLightPulse") }
-        var packets: [[String:Any]] = []
+    private func recordingLights(_ model: GateModel, receive: @escaping ([String: Any]) -> Void) async -> LumaBeatBridge {
         let client = LumaBeatBridge { bytes, _ in
             let request = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String:Any])
             if request["op"] as? String == "status" {
@@ -264,13 +260,45 @@ import XCTest
                     "callActive":false, "musicActive":false, "source":"off", "speaking":false,
                     "leadMs":120, "available":true, "commandPulseProtocol":1, "commandPulseAvailable":true])
             }
-            packets.append(request)
+            XCTAssertEqual(request["op"] as? String, "commandPulse")
+            receive(request)
             return try JSONSerialization.data(withJSONObject: ["ok":true, "accepted":true, "commandPulseProtocol":1])
         }
         await client.send("status")
+        XCTAssertTrue(client.report?.commandPulseAvailable == true)
         model.fixtureLightSwitches(client)
         model.commandLightPulse = true
         model.soundEffects = false
+        return client
+    }
+
+    func testSpeakNeedsASentReceiptBeforeAnyRoomFlash() async throws {
+        let saved = UserDefaults.standard.object(forKey: "commandLightPulse")
+        defer { UserDefaults.standard.set(saved, forKey: "commandLightPulse") }
+        for available in [false, true] {
+            let effects = Effects(), model = try model(effects, allowAudio: available)
+            var packets: [String] = []
+            let client = await recordingLights(model) { packets.append($0["id"] as? String ?? "") }
+            let before = Set(try journalEntries().map(\.id)), now = Diagnostics.now
+            XCTAssertTrue(model.commandFixtureFrame("Speak", reset: true, capturedAt: now, liveDeadline: now + 3))
+            for _ in 0..<200 where model.busy { try await Task.sleep(nanoseconds: 10_000_000) }
+            await client.lastPulse?.value
+            let events = try journalEntries().filter { !before.contains($0.id) && $0.action == VoiceAudioAction.unsilenceSpeakers.rawValue }
+            XCTAssertEqual(events.count, 1)
+            let entry = try XCTUnwrap(events.first)
+            XCTAssertEqual(entry.phase, available ? .submitted : .failedBeforeDispatch)
+            XCTAssertEqual(packets, available ? [entry.id.uuidString] : [])
+            XCTAssertEqual(effects.voiceCommands.count, available ? 1 : 0)
+            await model.notificationReplies.shutdown()
+        }
+    }
+
+    func testOnlyOneLampPulseForACompleteSpokenOccurrence() async throws {
+        let effects = Effects(), model = try model(effects, timing: true)
+        let saved = UserDefaults.standard.object(forKey: "commandLightPulse")
+        defer { UserDefaults.standard.set(saved, forKey: "commandLightPulse") }
+        var packets: [[String:Any]] = []
+        let client = await recordingLights(model) { packets.append($0) }
         var flashes = 0
         let subscription = model.artwork.flashes.sink { _ in flashes += 1 }
         defer { subscription.cancel() }
@@ -280,12 +308,15 @@ import XCTest
             inputAudioTime: 1.2, liveDeadline: now + 3))
         XCTAssertNil(client.lastPulse)
         XCTAssertEqual(flashes, 0, "No flash before the trailing pause")
+        effects.onMediaPair = {
+            XCTAssertEqual(flashes, 1)
+            XCTAssertNil(client.lastPulse, "Sending a key has not returned Sent yet")
+        }
         effects.playback.reply(false)
         model.commandFixtureQuiet(seconds: 0.3, capturedAt: now, inputTime: 1.5, deadline: now + 3)
         model.commandFixtureQuiet(seconds: 0.5, capturedAt: now, inputTime: 2, deadline: now + 3)
         XCTAssertEqual(effects.mediaPairs, 1)
-        // No suspension here. Waiting one main-thread turn for the effect
-        // used to delay both the animation and launch behind command work.
+        // Local feedback stays immediate. A sent media key can now pulse the room.
         XCTAssertEqual(flashes, 1)
         XCTAssertNotNil(client.lastPulse)
         await client.lastPulse?.value
@@ -699,6 +730,8 @@ import XCTest
     // a genuine later final cannot replay it or grant old partial words final-only credit.
     // All script effects stay behind the armed fixture sink. — GPT-6.1 Sol
     func testSentenceTimingStandaloneCustomClosesWithoutRecognizerFinal() async throws {
+        let savedFlash = UserDefaults.standard.object(forKey: "commandLightPulse")
+        defer { UserDefaults.standard.set(savedFlash, forKey: "commandLightPulse") }
         struct Row {
             let text: String
             let runs: Int
@@ -726,7 +759,8 @@ import XCTest
             var runs: [String] = []
             XCTAssertTrue(model.recordCommandFixtureDispatch { action, _, _ in runs.append(action) })
             let boundary = try XCTUnwrap(model.armCommandFixtureIsolation())
-            model.soundEffects = false
+            var packets = 0
+            let client = await recordingLights(model) { _ in packets += 1 }
             model.commandFixtureRunningModel(.nemotron560)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(row.longer ? [command, longer] : [command]).write(to: file)
@@ -756,6 +790,10 @@ import XCTest
                 XCTAssertTrue(boundary.expiredAdmissions.contains(where: { $0.action == "customScript" }),
                     "An early custom cannot borrow model-final freshness credit")
             }
+            // The sink completes before the detached colour lookup.
+            await model.lastArtworkTask?.value
+            await client.lastPulse?.value
+            XCTAssertEqual(packets, row.runs, row.text)
             XCTAssertEqual(model.commandFixtureListenerStarts, 0)
             XCTAssertEqual(effects.mediaPairs, 0)
             _ = await model.commandFixtureTeardown()

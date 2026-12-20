@@ -517,9 +517,9 @@ private struct CommandLightRow: View {
                 Toggle("Command flash", isOn: $model.commandLightPulse)
                     .toggleStyle(.switch).labelsHidden()
                     .accessibilityIdentifier("commandLightPulse")
-                    .help("Flash the command’s colour on your lights when Hey Mac starts the command.")
+                    .help("Flash the command’s colour when Hey Mac sends or confirms it.")
             }
-            Text("When Hey Mac starts a command, Lights Action briefly shows its colour on available lights that are on. Check Last command for the result.")
+            Text("Lights that are already on flash when Last command says Sent or Confirmed. Sent means Hey Mac couldn’t verify the result.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if model.commandLightPulse, let detail = bridge.commandFlashDetail {
                 Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

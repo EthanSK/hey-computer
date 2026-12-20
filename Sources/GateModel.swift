@@ -453,6 +453,19 @@ extension GateModel {
 }
 #endif
 
+private extension SpokenCommandJournal.Phase {
+    var historyLabel: String {
+        switch self {
+        case .attempted: "Running"
+        case .confirmed: "Confirmed"
+        case .submitted: "Sent"
+        case .failedBeforeDispatch: "Couldn’t run"
+        case .superseded: "Superseded"
+        case .unknown, .fallback: "Result unconfirmed"
+        }
+    }
+}
+
 @MainActor final class GateModel: ObservableObject {
     @Published private(set) var enabled = false {
         didSet { if oldValue != enabled { updateVideoSpeech() } }
@@ -1095,6 +1108,8 @@ extension GateModel {
         // ordinary receipt must not overwrite its terminal outcome. Found and fixed by GPT-6.2 Astra.
         guard let root = repetition?.id ?? entry?.id else { return }
         defer { customCommandNames[root] = nil }
+        // The journal owns the result, including partial repeats and a failed write.
+        finishCommandLight(root, phase: entry?.phase ?? .unknown)
         let attempt = repetitions.attempt(root: root)
         guard let action = entry?.action ?? attempt?.action, let spoken = entry?.at ?? attempt?.spokenAt else { return }
         // Use the same terminal receipt as Last Command. A dispatched shortcut
@@ -1114,14 +1129,7 @@ extension GateModel {
         }
         let title = commandTitle(action)
         let displayTitle = customCommandNames[root] ?? title
-        let result: String
-        switch entry?.phase ?? .unknown {
-        case .confirmed: result = "Confirmed"
-        case .submitted: result = "Sent"
-        case .failedBeforeDispatch: result = "Couldn’t run"
-        case .superseded: result = "Superseded"
-        default: result = "Result unconfirmed"
-        }
+        let result = (entry?.phase ?? .unknown).historyLabel
         let count = repetition.map { $0.requested > 1 ? " \($0.completed) of \($0.requested)" : "" } ?? ""
         // Keep built-in repeat totals visible; only custom scripts own the new Finished label.
         // Found and fixed by GPT-6.1 Sol during the affected read. — GPT-6.1 Sol
@@ -1179,21 +1187,19 @@ extension GateModel {
         noteLastCommandTakeover(root)
         publishRunning(root, attempt: attempt)
         let action = attempt.action
-        // “As fast as possible” means one flash at this accepted command's
-        // start, before synchronous work can occupy the main thread. Never
-        // speculate on a partial phrase or wait for a lamp. — GPT-6.3 Astra
-        let started = Date()
+        // Keep local feedback immediate. Only the room lights wait for the receipt.
         if case .custom(let identity) = cue {
+            reserveCommandLight(root)
             // Large script arguments can make resolving a custom colour
             // expensive. Keep that work out of command dispatch.
             lastArtworkTask = Task(priority: .userInitiated) { [weak self] in
                 let pulse = await Task.detached(priority: .userInitiated) { CommandPulse.custom(identity) }.value
                 guard let self, !self.quitting else { return }
-                self.flashCommand(pulse, id: root, started: started)
+                self.showCommandColour(pulse, id: root)
             }
         } else if let pulse = CommandPulse.spoken(action, cue: cue) {
             lastArtworkTask = nil
-            flashCommand(pulse, id: root, started: started)
+            flashCommand(pulse, id: root)
         }
         Diagnostics.shared.record("command.started", info: ["receipt": root.uuidString, "action": action,
                                                             "cue": cue?.diagnosticLabel ?? "none"])
@@ -1796,16 +1802,48 @@ extension GateModel {
     let meter = AudioMeter()
     let artwork = HChatMotion()
     private(set) var lastArtworkTask: Task<Void, Never>?
-    // Ethan wants the same colour “anywhere” a command is recognised. This
-    // independent opt-in never changes a Mic Light source or sends speech. — GPT-6.3 Astra
-    @Published var commandLightPulse = UserDefaults.standard.bool(forKey: "commandLightPulse") {
-        didSet { UserDefaults.standard.set(commandLightPulse, forKey: "commandLightPulse") }
+    // Ethan’s Command flash means Sent or Confirmed. A matching phrase is
+    // enough for artwork but never enough to flash the room. Resolve once per
+    // receipt even if a custom colour finishes loading after the command.
+    private enum PendingLight {
+        case loading, colour(CommandPulse.Hue), accepted(Date)
     }
-    func flashCommand(_ pulse: CommandPulse, id: UUID, started: Date = Date()) {
+    private var pendingLights: [UUID: PendingLight] = [:]
+    @Published var commandLightPulse = UserDefaults.standard.bool(forKey: "commandLightPulse") {
+        didSet {
+            if !commandLightPulse { pendingLights.removeAll() }
+            UserDefaults.standard.set(commandLightPulse, forKey: "commandLightPulse")
+        }
+    }
+    private func reserveCommandLight(_ id: UUID) {
+        guard commandLightPulse, !quitting else { return }
+        // Drop abandoned work rather than let a lost callback retain it indefinitely.
+        if pendingLights.count >= 256 { pendingLights.removeAll() }
+        pendingLights[id] = .loading
+    }
+    func flashCommand(_ pulse: CommandPulse, id: UUID) {
+        reserveCommandLight(id)
+        showCommandColour(pulse, id: id)
+    }
+    private func showCommandColour(_ pulse: CommandPulse, id: UUID) {
         let hue = pulse.selected()
         artwork.flashes.send(hue.color)
-        guard commandLightPulse, !quitting else { return }
-        lumaBeat.pulse(hue, id: id, started: started)
+        guard commandLightPulse, !quitting, let pending = pendingLights[id] else { return }
+        if case .accepted(let date) = pending {
+            pendingLights[id] = nil
+            lumaBeat.pulse(hue, id: id, started: date)
+        } else {
+            pendingLights[id] = .colour(hue)
+        }
+    }
+    func finishCommandLight(_ id: UUID, phase: SpokenCommandJournal.Phase, at date: Date = Date()) {
+        guard phase != .attempted, let pending = pendingLights.removeValue(forKey: id),
+              commandLightPulse, !quitting, phase == .submitted || phase == .confirmed else { return }
+        switch pending {
+        case .colour(let hue): lumaBeat.pulse(hue, id: id, started: date)
+        case .loading: pendingLights[id] = .accepted(date)
+        case .accepted: pendingLights[id] = pending
+        }
     }
     let micLight = MicLight()
     private(set) var lumaBeat = LumaBeatBridge()
@@ -3827,6 +3865,8 @@ extension GateModel {
             if control != .reply, let reply = self.notificationReplies.controlAttempt(event: event, control: .reply) {
                 // Reply's composition admission really happened, including Reply + End in one
                 // recognition frame. Its result has its own receipt, never the transport event.
+                // Never revive an old composition flash while sending or cancelling the reply.
+                self.finishCommandLight(reply.id, phase: .confirmed, at: Date(timeIntervalSince1970: reply.startedAt))
                 Diagnostics.shared.record("command.history", numbers: ["spoken_at": reply.startedAt, "start_order": reply.startedAt],
                     info: ["receipt": reply.id.uuidString, "notification_event": event.uuidString, "command": NotificationReplyControl.reply.title,
                            "result": "Confirmed", "summary": NotificationReplyControl.reply.title + " · Confirmed", "display": "true"])
@@ -3846,21 +3886,29 @@ extension GateModel {
         }
         notificationReplies.commandOutcome = { [weak self] attempt, phase, reason, released in
             guard let self, self.notificationReplies.controlAttempt(event: attempt.event, control: attempt.control)?.id == attempt.id else { return }
-            let result: String
-            let detail: String
+            let outcome: SpokenCommandJournal.Phase
+            let releaseControl = attempt.control == .stop || attempt.control == .cancel
             if attempt.control == .openChat {
-                result = released == true ? "Confirmed" : "Result unconfirmed"
-                detail = result
-            } else if attempt.control == .stop || attempt.control == .cancel {
-                result = released.map { $0 ? "Confirmed" : "Result unconfirmed" } ?? "Running"
-                detail = released == nil ? NotificationReplyHUDContent.statusTitle(phase, reason: reason) : result
+                outcome = released == true ? .confirmed : .unknown
+            } else if releaseControl {
+                outcome = released.map { $0 ? .confirmed : .unknown } ?? .attempted
             } else {
                 switch phase {
-                case .preparing, .announcing, .waiting, .composing, .releasing: result = "Running"
-                case .queued: result = "Result unconfirmed"
-                case .delivered: result = "Confirmed"
-                case .cancelled, .unavailable: result = NotificationReplyHUDContent.unconfirmedDelivery(reason) ? "Result unconfirmed" : "Couldn’t run"
+                case .preparing, .announcing, .waiting, .composing, .releasing: outcome = .attempted
+                case .queued: outcome = .unknown
+                case .delivered: outcome = .confirmed
+                case .cancelled, .unavailable: outcome = NotificationReplyHUDContent.unconfirmedDelivery(reason) ? .unknown : .failedBeforeDispatch
                 }
+            }
+            // A queued reply can still gain its own delivery confirmation.
+            if phase != .queued || releaseControl || attempt.control == .openChat {
+                self.finishCommandLight(attempt.id, phase: outcome)
+            }
+            let result = outcome.historyLabel
+            let detail: String
+            if attempt.control == .openChat || releaseControl {
+                detail = outcome == .attempted ? NotificationReplyHUDContent.statusTitle(phase, reason: reason) : result
+            } else {
                 detail = [.waiting, .composing].contains(phase) && !self.notificationReplies.canUseSpokenReply(event: attempt.event)
                     ? "Type reply" : NotificationReplyHUDContent.statusTitle(phase, reason: reason, replyAccepted: true)
             }

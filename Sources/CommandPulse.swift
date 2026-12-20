@@ -2,7 +2,7 @@ import SwiftUI
 
 // Ethan's command colours belong to the same command as its gear, including
 // grouped aliases. Keep separate scripts with identical titles independent.
-// The pulse marks a recognised command starting, never its eventual result. — GPT-6.3 Astra
+// The artwork marks the start. Room lights use this same colour for Sent or Confirmed.
 struct CommandPulse: Equatable {
     enum Hue: String, CaseIterable {
         case turquoise, jade, mint, cyan, azure, violet, lavender, orchid, pink, rose, coral, amber

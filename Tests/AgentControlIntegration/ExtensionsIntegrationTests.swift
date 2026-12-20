@@ -504,8 +504,12 @@ import XCTest
             _ = try await perform("settings." + key, ["value": false, "revision": revision])
             XCTFail("Accepted an obsolete revision")
         } catch HControlFailure.conflict {}
+        func completed(_ pulse: CommandPulse, id: UUID, at: Date = Date()) {
+            model.flashCommand(pulse, id: id)
+            model.finishCommandLight(id, phase: .confirmed, at: at)
+        }
         await bridge.send("status")
-        model.flashCommand(pulse, id: UUID())
+        completed(pulse, id: UUID())
         XCTAssertNil(bridge.lastPulse, "No pulse support on older companions")
         app.state["commandPulseProtocol"] = 1
         app.state["commandPulseAvailable"] = true
@@ -515,8 +519,24 @@ import XCTest
         XCTAssertEqual(dry.state, .confirmed)
         XCTAssertEqual(app.requests.last?["op"] as? String, "commandPulseCheck")
         app.requests.removeAll()
-        model.flashCommand(pulse, id: UUID(), started: Date().addingTimeInterval(-5))
+        completed(pulse, id: UUID(), at: Date().addingTimeInterval(-5))
         XCTAssertNil(bridge.lastPulse, "No late flash")
+        // Waiting, failure, skipped, superseded, unknown and missing receipts
+        // must not signal success. Late callbacks cannot revive a failed root.
+        for phase in [SpokenCommandJournal.Phase.failedBeforeDispatch, .unknown, .superseded, .fallback] {
+            let id = UUID()
+            model.flashCommand(pulse, id: id)
+            model.finishCommandLight(id, phase: .attempted)
+            model.finishCommandLight(id, phase: phase)
+            model.finishCommandLight(id, phase: .confirmed)
+        }
+        let disabled = UUID()
+        model.flashCommand(pulse, id: disabled)
+        model.commandLightPulse = false
+        model.commandLightPulse = true
+        model.finishCommandLight(disabled, phase: .submitted)
+        XCTAssertNil(bridge.lastPulse)
+        XCTAssertTrue(app.requests.isEmpty)
         var flashes = [Color]()
         let subscription = model.artwork.flashes.sink { flashes.append($0) }
         defer { subscription.cancel() }
@@ -525,6 +545,10 @@ import XCTest
             let id = UUID()
             model.flashCommand(pulse, id: id)
             XCTAssertEqual(flashes.last, hue.color)
+            prefs.removeObject(forKey: pulse.key)
+            model.finishCommandLight(id, phase: .attempted)
+            model.finishCommandLight(id, phase: .submitted)
+            model.finishCommandLight(id, phase: .confirmed)
             await bridge.lastPulse?.value
             let call = try XCTUnwrap(app.requests.last)
             XCTAssertEqual(Set(call.keys), ["op", "rgb", "sentAt", "id"])
@@ -536,12 +560,12 @@ import XCTest
         }
         XCTAssertEqual(app.requests.count, CommandPulse.Hue.allCases.count)
         app.error = .timeout
-        model.flashCommand(.notification(.reply), id: UUID())
+        completed(.notification(.reply), id: UUID())
         await bridge.lastPulse?.value
         XCTAssertEqual(app.requests.count, CommandPulse.Hue.allCases.count + 1)
         XCTAssertEqual(bridge.report, report)
         model.commandLightPulse = false
-        model.flashCommand(pulse, id: UUID())
+        completed(pulse, id: UUID())
         await bridge.lastPulse?.value
         XCTAssertEqual(flashes.count, CommandPulse.Hue.allCases.count + 2)
         XCTAssertEqual(app.requests.count, CommandPulse.Hue.allCases.count + 1)
@@ -552,11 +576,11 @@ import XCTest
         XCTAssertEqual(bridge.commandFlashDetail, "Lights Action is paused.")
         model.commandLightPulse = true
         app.requests.removeAll()
-        model.flashCommand(pulse, id: UUID())
+        completed(pulse, id: UUID())
         await bridge.lastPulse?.value
         XCTAssertEqual(app.requests.compactMap { $0["op"] as? String }, ["status"])
         app.state["paused"] = false
-        model.flashCommand(pulse, id: UUID())
+        completed(pulse, id: UUID())
         await bridge.lastPulse?.value
         XCTAssertEqual(app.requests.compactMap { $0["op"] as? String }, ["status", "status", "commandPulse"])
         await model.notificationReplies.shutdown()
