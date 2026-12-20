@@ -6,6 +6,10 @@ The hosted Xcode 26.6 compiler timed out on an inferred arithmetic expression in
 
 Apple timestamp failures can occur on a single nested signature. A network interruption after a notarization upload can also fail the status read. Keep the retry on that component or on the existing submission ID. Cover both with injected failures in `scripts/test-release.py`. Never retry an uncertain upload, relax verification or publish again to fix a download error.
 
+## 20 December 2026 — Keep the two audio histories aligned
+
+Run the microphone-to-video test with forced playback callback loss before publishing. A 150 ms gap or dropped stereo callback restarts the Mac audio filter even when the microphone keeps delivering buffers. Carrying 40 ms of older microphone audio across that boundary mixed two different playback histories, so a video could stay paused. Reset the overlapping samples and the microphone filter together. Count only fresh, observed quiet toward resuming. Keep both the continuous and interrupted cases in the native control check.
+
 ## 20 December 2026 — Test playback arriving after the microphone
 
 Test negative callback skew as well as a delayed speaker. With a short acoustic path, a Mac reference 8–32 ms behind the mic produced repeated pauses during recorded dialogue alone. Give it one analysis hop to catch up before comparing, outside recognition. Never use stale history as evidence of a nearby voice. This reproduction does not identify the sound in a particular room.

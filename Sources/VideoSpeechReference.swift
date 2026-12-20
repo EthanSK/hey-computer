@@ -14,6 +14,7 @@ final class VideoSpeechReference: @unchecked Sendable {
     private var last = 0.0
     private var proved = false
     private var discontinuous = false
+    private var generation: UInt64 = 0
     private var dropped = false // Written and read only on the serial HAL callback.
     func receive(_ input: UnsafePointer<AudioBufferList>, rate: Double) {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
@@ -28,6 +29,7 @@ final class VideoSpeechReference: @unchecked Sendable {
             r = VideoSpeechBand()
             proved = false
             discontinuous = true
+            generation &+= 1
             dropped = false
         }
         last = now
@@ -58,7 +60,8 @@ final class VideoSpeechReference: @unchecked Sendable {
         return (slice(left), slice(right), discontinuous || count > size)
     }
 
-    func snapshot(finishingTurn: Bool = false, covering capture: Double? = nil) -> (left: [Float], right: [Float])? {
+    func snapshot(finishingTurn: Bool = false, covering capture: Double? = nil)
+        -> (left: [Float], right: [Float], generation: UInt64)? {
         lock.lock()
         defer { lock.unlock() }
         // A denied tap can return silent buffers. Require actual playback
@@ -78,7 +81,7 @@ final class VideoSpeechReference: @unchecked Sendable {
             output.append(contentsOf: values[..<index])
             return output
         }
-        return (ordered(left), ordered(right))
+        return (ordered(left), ordered(right), generation)
     }
 }
 

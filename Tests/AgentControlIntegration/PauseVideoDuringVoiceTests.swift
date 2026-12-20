@@ -200,7 +200,7 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         }
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
         var position = 0
-        func feed(voice: Bool, playback: Bool, late: Bool = false) async throws {
+        func feed(voice: Bool, playback: Bool, late: Bool = false, dropped: Bool = false) async throws {
             let frames = 960
             let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
             buffer.frameLength = AVAudioFrameCount(frames)
@@ -221,6 +221,10 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
             if late {
                 callback(buffer, time, false)
                 try await Task.sleep(for: .milliseconds(18))
+            }
+            if dropped {
+                var missing = AudioBufferList()
+                reference.receive(&missing, rate: 8000)
             }
             stereo.withUnsafeMutableBytes { bytes in
                 var buffers = AudioBufferList(mNumberBuffers: 1,
@@ -269,6 +273,15 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         XCTAssertEqual(video.monitor.points.last?.reason, .playback)
         for _ in 0..<3 { try await feed(voice: true, playback: true) }
         XCTAssertEqual(bridge.acquisitions.count, 2)
+        // The same discontinuity as a tap arriving more than 150 ms late,
+        // independent of the runner's speed. No early release after 320 ms.
+        for _ in 0..<4 { try await feed(voice: false, playback: true, dropped: true) }
+        XCTAssertEqual(bridge.releases.count, 1)
+        for _ in 0..<4 { try await feed(voice: false, playback: true, dropped: true) }
+        XCTAssertEqual(video.monitor.points.last?.reason, .playback)
+        XCTAssertEqual(bridge.releases, bridge.acquisitions)
+        for _ in 0..<3 { try await feed(voice: true, playback: true) }
+        XCTAssertEqual(bridge.acquisitions.count, 3)
         follow(listening: false)
         XCTAssertNil(listener.onLiveMicrophone)
         XCTAssertEqual(bridge.releases, bridge.acquisitions)

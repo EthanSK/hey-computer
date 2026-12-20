@@ -232,7 +232,7 @@ private final class VideoSpeechWorker: @unchecked Sendable {
     private let suppliedReference: VideoSpeechReference?
     private var tap: VideoSpeechTap?
     private var attempted = false
-    private var paired = false
+    private var referenceGeneration: UInt64?
 
     init(reference: VideoSpeechReference?) {
         suppliedReference = reference
@@ -281,11 +281,19 @@ private final class VideoSpeechWorker: @unchecked Sendable {
                 } else { Diagnostics.shared.record("voice.video.reference_unavailable") }
             }
             let source = suppliedReference ?? tap?.reference
-            let reference: (left: [Float], right: [Float])? = reducing
-                ? source?.snapshot(finishingTurn: hasOwner && detector.speaking, covering: time) : ([], [])
-            // Do not carry mic-only samples into the first playback comparison.
-            if gap || time - last > 0.30 || rate != hz || paired != (reference != nil) { reset() }
-            paired = reference != nil
+            let reference: (left: [Float], right: [Float], generation: UInt64)? = reducing
+                ? source?.snapshot(finishingTurn: hasOwner && detector.speaking, covering: time) : ([], [], 0)
+            if gap || time - last > 0.30 || rate != hz || (referenceGeneration == nil) != (reference == nil) {
+                reset()
+            } else if referenceGeneration != reference?.generation {
+                // The playback tap restarted between mic buffers. Its new history
+                // cannot explain the previous 40 ms of mic audio. Align the filters
+                // again without counting the gap as silence or losing observed quiet.
+                // Found and fixed by GPT-6.3 Astra.
+                mic.removeAll(keepingCapacity: true)
+                band = VideoSpeechBand()
+            }
+            referenceGeneration = reference?.generation
             last = time
             rate = hz
             var value: Observation?
