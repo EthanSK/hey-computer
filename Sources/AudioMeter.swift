@@ -9,6 +9,7 @@ import Foundation
         var shownDBFS = MicrophoneMeterScale.minimumDBFS
         var peakDBFS: Double?
         var clipping = false
+        var duringStartup = false
     }
     @Published private(set) var display = Display()
     struct Publication {
@@ -98,17 +99,20 @@ import Foundation
     // No timer, sleep, recognition change or additional UI-task producer. — GPT-6.1 Sol
     var artworkLevel: ((VoicePowers?) -> Void)?
     var micLightLevel: ((Double) -> Void)?
-    func show(_ reading: InputAudioLevel, now: Double = ProcessInfo.processInfo.systemUptime) {
+    func show(_ reading: InputAudioLevel, now: Double = ProcessInfo.processInfo.systemUptime, duringStartup: Bool = false) {
         if let previousCapture, reading.capturedAt < previousCapture { return }
         guard reading.isValid, reading.capturedAt <= now,
               now - reading.capturedAt <= MicrophoneMeterScale.maximumReadingAge,
               let db = reading.rmsDBFS else { reset(); return }
         let elapsed = max(0, reading.capturedAt - (previousCapture ?? reading.capturedAt))
         previousCapture = reading.capturedAt
-        micLightLevel?(db)
-        artworkLevel?(reading.bandPower)
+        if !duringStartup {
+            micLightLevel?(db)
+            artworkLevel?(reading.bandPower)
+        }
         let target = min(0, max(MicrophoneMeterScale.minimumDBFS, db))
         var next = display
+        next.duringStartup = duringStartup
         next.rmsDBFS = db
         next.shownDBFS = db.isFinite ? max(target, display.shownDBFS - MicrophoneMeterScale.releaseDBPerSecond * elapsed)
             : MicrophoneMeterScale.minimumDBFS

@@ -2,6 +2,7 @@ import AudioToolbox
 import AVFoundation
 import CoreAudio
 import Foundation
+import Synchronization
 
 // Input-only capture from exactly one Core Audio device.
 //
@@ -33,7 +34,22 @@ final class MicrophoneCapture {
     private var stopped = false
     // Set once in start() before any callback can run; never changed after.
     private var bufferFrames: AVAudioFrameCount = 4096
-    private var onBuffer: ((AVAudioPCMBuffer) -> Void)?
+    // A cold start opens the chosen command mic once. Until the recognizer
+    // is ready, publish only its level. The audio thread samples admission
+    // BEFORE rendering, so even a partial warm-up buffer cannot become speech.
+    // One writer (the owner), one read per render, no audio-thread lock.
+    final class RecognitionInput {
+        private let enabled = Atomic<Bool>(false)
+        private var consumer: ((AVAudioPCMBuffer) -> Void)?
+        var ready: Bool { enabled.load(ordering: .acquiring) }
+        func enable(_ consume: @escaping (AVAudioPCMBuffer) -> Void) {
+            precondition(!ready)
+            consumer = consume
+            enabled.store(true, ordering: .releasing)
+        }
+        func consumerForRender() -> ((AVAudioPCMBuffer) -> Void)? { ready ? consumer : nil }
+    }
+    let recognition = RecognitionInput()
     private var onLevel: ((InputAudioLevel) -> Void)?
     private var meter: MeterState?
     private var onConfigurationChange: (@Sendable () -> Void)?
@@ -58,15 +74,16 @@ final class MicrophoneCapture {
     deinit { stop() }
 
     /// Starts input IO once. On failure the unit is already disposed.
-    /// `onBuffer` runs on Core Audio's real-time input thread and receives an
+    /// The recognition consumer runs on Core Audio’s input thread and receives an
     /// owned `bufferFrames` buffer the capture never touches again.
     /// `onConfigurationChange` runs on a Core Audio notification thread when
     /// the device, its hardware format or the running state changes.
-    func start(bufferFrames: AVAudioFrameCount, onBuffer: @escaping (AVAudioPCMBuffer) -> Void,
+    func start(bufferFrames: AVAudioFrameCount, onBuffer: ((AVAudioPCMBuffer) -> Void)?,
                onLevel: ((InputAudioLevel) -> Void)? = nil,
                onConfigurationChange: @escaping @Sendable () -> Void) throws {
         guard !stopped, unitReference == nil, bufferFrames > 0 else { throw BridgeError.message("Microphone capture can't be restarted.") }
-        self.bufferFrames = bufferFrames; self.onBuffer = onBuffer; self.onConfigurationChange = onConfigurationChange
+        self.bufferFrames = bufferFrames; self.onConfigurationChange = onConfigurationChange
+        if let onBuffer { recognition.enable(onBuffer) }
         self.onLevel = onLevel
         meter = onLevel == nil ? nil : MeterState(sampleRate: format.sampleRate)
         let reference = Unmanaged.passRetained(self)
@@ -112,6 +129,10 @@ final class MicrophoneCapture {
         guard !stopped else { return false }
         var running: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
         return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_IsRunning, kAudioUnitScope_Global, 0, &running, &size) == noErr && running != 0
+    }
+    func matches(_ selected: AudioDeviceID?, hardware: AudioStreamBasicDescription?) -> Bool {
+        isRunning && selected == device && currentDevice == device &&
+            hardware?.mSampleRate == format.sampleRate && hardware?.mChannelsPerFrame == format.channelCount
     }
     // Format/readback metadata only: never retains samples or changes the route.
     func formatDiagnostics() -> [String: Double] {
@@ -161,7 +182,7 @@ final class MicrophoneCapture {
     }
     static func deliver(_ source: AVAudioPCMBuffer, to pending: inout AVAudioPCMBuffer?,
                         capacity: AVAudioFrameCount, meter: inout MeterState?, capturedAt: Double,
-                        onLevel: ((InputAudioLevel) -> Void)?, emit: (AVAudioPCMBuffer) -> Void) {
+                        onLevel: ((InputAudioLevel) -> Void)?, emit: ((AVAudioPCMBuffer) -> Void)?) {
         if let onLevel, var level = meter, let samples = source.floatChannelData?[0], source.frameLength > 0 {
             level.samples.add(samples, frames: Int(source.frameLength), stride: source.stride, capturedAt: capturedAt)
             level.frames += Int(source.frameLength)
@@ -173,6 +194,7 @@ final class MicrophoneCapture {
             meter = level
             if let reading { onLevel(reading) }
         }
+        guard let emit else { return }
         append(source, to: &pending, capacity: capacity, emit: emit)
     }
 
@@ -187,12 +209,11 @@ final class MicrophoneCapture {
         if (scratch?.frameCapacity ?? 0) < frames { scratch = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) }
         guard let scratch else { return kAudio_MemFullError }
         scratch.frameLength = frames
+        let onBuffer = recognition.consumerForRender()
         let status = AudioUnitRender(unit, flags, timeStamp, bus, frames, scratch.mutableAudioBufferList)
         guard status == noErr else { return status }
-        if let onBuffer {
-            Self.deliver(scratch, to: &pending, capacity: bufferFrames, meter: &meter,
-                         capturedAt: ProcessInfo.processInfo.systemUptime, onLevel: onLevel, emit: onBuffer)
-        }
+        Self.deliver(scratch, to: &pending, capacity: bufferFrames, meter: &meter,
+                     capturedAt: ProcessInfo.processInfo.systemUptime, onLevel: onLevel, emit: onBuffer)
         return noErr
     }
 

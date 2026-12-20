@@ -81,7 +81,7 @@ If you already use the app, choose **Check for Updates**. Keep your existing ins
 2. [Download Hey Mac](https://github.com/EthanSK/hey-mac/releases/latest), unzip it and move `Hey Mac.app` to `/Applications`.
 3. Open Hey Mac. It fills unset **Voice chat hotkey** (Command-Control-Shift-V) and **End voice chat** (Control-Option-Shift-V), preserving existing choices and leaving **Toggle voice chat** alone. If Codex is already running, restart it once to apply new shortcuts. If a default shortcut is already used, resolve the conflict in Codex settings. Allow **Microphone** for local listening and **Accessibility** for Codex's Voice shortcut and End Voice control. If macOS doesn't ask for Accessibility, add Hey Mac in System Settings → Privacy & Security → Accessibility.
 4. Choose your microphone on Home. **System default** follows macOS's default input. The gear beside **Command microphone** opens an optional **Priority order**: add microphones, move them up or down, and turn it on to use the first connected one. If none listed is connected, Hey Mac follows the system default. Turning priority order off restores your saved single choice. Codex Voice keeps its own input setting.
-5. Leave **Local speech model** on **Nemotron Speech EN 0.6B** to get started. It’s included and needs no separate download or API key. Turn on **Listening enabled**. Hey Mac prepares the local model, then shows the live microphone level. Listening status is also in the menu bar. Transcripts are saved on this Mac by default. To stop saving, turn off **Save transcripts** in **Settings → Transcript Archive**.
+5. Leave **Local speech model** on **Nemotron Speech EN 0.6B** to get started. It’s included and needs no separate download or API key. Turn on **Listening enabled**. While the local neural model loads, the meter shows the selected microphone’s level. Wait for **Listening** before speaking a command. Hey Mac discards speech during startup. Listening status is also in the menu bar. Transcripts are saved on this Mac by default. To stop saving, turn off **Save transcripts** in **Settings → Transcript Archive**.
 6. Say **Hello Chat**. When you're done, say **Bye Chat**.
 
 If Microphone access was denied, use **Microphone settings…** on Home. After allowing access in macOS, return to Hey Mac: it resumes the retained Listening On choice once. Turning Listening Off cancels that recovery. Click the **Hey Mac** version row at the top of the menu to open Home; the separate Voice item keeps your configured start or end phrase.
@@ -200,7 +200,7 @@ You can pause for up to 2 seconds between required parts of a command, including
 
 ### Listening conditions
 
-**Listening enabled** remembers your choice across restarts. Open its gear to turn on **Listen automatically**. Your manual On or Off takes priority until you choose **Use saved condition**. Automatic listening is optional.
+**Listening enabled** remembers your choice across restarts. Open its gear to turn on **Listen automatically**. Your manual On or Off takes priority until you choose **Use saved condition** on Home or in Listening settings. Automatic listening is optional.
 
 - **Two or more displays** is the first choice on a fresh install. It counts active macOS screens, including an open laptop screen. With the lid closed and one external display, the count is one. Mirrored displays count as macOS reports them.
 - **Power and an external display** keeps the earlier docking behaviour. Existing users keep their saved choice and two-minute start delay.

@@ -209,12 +209,49 @@ import Foundation
         }
         for frame in 0..<Int(pending!.frameLength) { precondition(pending!.floatChannelData![0][frame] == Float(4_096 + frame)) }
         meterCaptureChecks()
+        startupMeterChecks()
         try microphonePriorityChecks()
         let inputs = MicrophoneInputs()
         print("Input routing and dock policy checks passed; available inputs: \(inputs.devices.map(\.name).joined(separator: ", "))")
         let dock = DockMonitor()
         print("Live status: \(dock.powerText); \(dock.externalDisplays) external displays")
         var resource = ResourceUsage(); print(resource.sample())
+    }
+
+    // Reproduce the 24.3-second wait with synthetic samples, without opening a microphone.
+    static func startupMeterChecks() {
+        for rate in [16_000.0, 48_000.0] {
+            let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
+            let frames = AVAudioFrameCount(rate / 100)
+            let raw = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+            raw.frameLength = frames
+            var meter: MicrophoneCapture.MeterState? = .init(sampleRate: rate)
+            var pending: AVAudioPCMBuffer?
+            var levels = 0, chunks = 0
+            let recognition = MicrophoneCapture.RecognitionInput()
+            typealias Consumer = (AVAudioPCMBuffer) -> Void
+            func render(_ value: Float, _ at: Double, _ sink: Consumer?) {
+                raw.floatChannelData![0].update(repeating: value, count: Int(frames))
+                MicrophoneCapture.deliver(raw, to: &pending, capacity: 4096, meter: &meter, capturedAt: at,
+                    onLevel: { if at <= 24.3 { precondition($0.rmsAmplitude > 0.49) }; levels += 1 }, emit: sink)
+            }
+            for index in 1...2430 {
+                render(0.5, Double(index) / 100, recognition.consumerForRender())
+            }
+            precondition(levels > 100 && pending == nil && !recognition.ready)
+            let inFlight = recognition.consumerForRender()
+            recognition.enable { buffer in
+                precondition(buffer.frameLength == 4096)
+                for i in 0..<4096 { precondition(buffer.floatChannelData![0][i] == 0.125) }
+                chunks += 1
+            }
+            render(0.75, 24.31, inFlight)
+            precondition(pending == nil && chunks == 0, "Audio already rendering at admission stays out of speech")
+            for index in 1...60 {
+                render(0.125, 24.31 + Double(index) / 100, recognition.consumerForRender())
+            }
+            precondition(chunks == 60 * Int(frames) / 4096, "Only post-ready audio is consumed")
+        }
     }
 
     // Ten-millisecond synthetic HAL buffers, including the actual16kHz JLab

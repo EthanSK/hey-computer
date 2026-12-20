@@ -1024,6 +1024,7 @@ struct MainView: View {
                         .help(model.busy && !preparing && !model.enabled ? ControlHelp.busy : ControlHelp.listening(isOn: model.listeningToggleOn))
                         ListeningSettingsButton(model: model)
                     }
+                    ListeningOverrideNotice(model: model)
                     // Preserve Ethan's removal of redundant always-visible status/instruction rows.
                     // Explain only preparation, dock waiting or interrupted capture on Home.
                     if preparing || model.status.hasPrefix("Waiting") || model.status == "Needs attention"
@@ -1062,7 +1063,7 @@ struct MainView: View {
                                        readBattery: homeRenderingVisible) {
                         editingMicrophonePriority = true
                     }
-                    NativeMeter(meter: model.meter, active: model.detectionRunning,
+                    NativeMeter(meter: model.meter, active: model.detectionRunning, starting: preparing,
                                 renderingAllowed: homeRenderingVisible).equatable()
                     if InputNoiseReductionAvailability.isAvailable {
                 InputNoiseReductionSettings(enabled: $model.inputNoiseReductionEnabled, state: model.inputNoiseReductionState, waiting: model.inputNoiseReductionWaiting)

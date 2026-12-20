@@ -6,6 +6,7 @@ import CoreAudio
 @MainActor final class SpeechListener {
     var onText: ((String, [(word: String, start: Double, end: Double)]) -> Void)?
     var onLevel: ((InputAudioLevel) -> Void)?
+    var onStartingLevel: ((InputAudioLevel?) -> Void)?
     var onLiveMicrophone: ((AVAudioPCMBuffer, Double, Bool) -> Void)?
     var onError: ((Error) -> Void)?
     var onSession: (() -> Void)?
@@ -50,6 +51,7 @@ import CoreAudio
         didSet { if oldValue != nemotronEnglish { wordHintsRevision &+= 1 } }
     }
     private var wordHintsRevision: UInt64 = 0
+    var refreshInput: (() -> Void)?
     var inputDevice: (() throws -> AudioDeviceID)?
     var onConfigurationChange: (() -> Void)?
     var onDelay: (() -> Void)?
@@ -355,6 +357,52 @@ import CoreAudio
         return Diagnostics.now
     }
 
+    // A USB route can change during a long model load, before GateModel
+    // marks listening as running. Release only that unfinished input.
+    func invalidateStartingInput() {
+        guard let capture, !capture.recognition.ready else { return }
+        capture.stop()
+        self.capture = nil
+        onStartingLevel?(nil)
+    }
+
+    private func open(_ capture: MicrophoneCapture, token: UUID, cursor captureCursor: SpeechCaptureCursor,
+                      deliver: ((AVAudioPCMBuffer) -> Void)?) throws {
+        let level: (InputAudioLevel) -> Void = { [weak self, weak capture] reading in
+            if captureCursor.offerMeter(reading) {
+                Task { @MainActor [weak self, weak capture] in
+                    let latest = captureCursor.takeMeter()
+                    guard let self, self.session == token, let capture, self.capture === capture, let latest else { return }
+                    if capture.recognition.ready { self.onLevel?(latest) }
+                    else { self.onStartingLevel?(latest) }
+                }
+            }
+        }
+        let configurationChanged: @Sendable () -> Void = { [weak self, weak capture] in
+            Task { @MainActor [weak capture] in
+                guard let self, self.session == token, let capture, self.capture === capture else { return }
+                let hardware = capture.deviceFormat
+                self.diagnostics?.record("speech.capture.configuration_changed", numbers: ["sample_rate": hardware?.mSampleRate ?? 0, "channels": Double(hardware?.mChannelsPerFrame ?? 0), "device": Double(capture.currentDevice ?? 0)], info: ["engine_running": String(capture.isRunning)])
+                // Starting also reports its running state. A settled,
+                // running pinned route needs no stop/model reload.
+                let selected = try? self.inputDevice?()
+                if capture.matches(selected, hardware: hardware) {
+                    self.diagnostics?.record("speech.capture.configuration_settled")
+                    return
+                }
+                if capture.recognition.ready { self.onConfigurationChange?() }
+                else { self.invalidateStartingInput() }
+            }
+        }
+        self.capture = capture
+        do {
+            try capture.start(bufferFrames: SpeechContinuity.captureFrames, onBuffer: deliver,
+                              onLevel: level, onConfigurationChange: configurationChanged)
+        } catch { self.capture = nil; throw error }
+        diagnostics?.record("speech.capture.formats", numbers: capture.formatDiagnostics(),
+                            info: ["phase": deliver == nil ? "meter_only" : "after_start"])
+    }
+
     static func authorize() async throws {
 #if DEBUG
         guard !Diagnostics.hasControlFixtureEnvironment else { throw CancellationError() }
@@ -433,6 +481,17 @@ import CoreAudio
         } else if let adopted = warmed {
             worker = adopted.backend; adoptedChannel = adopted.channel
         } else { worker = NeuralSpeech(model: selectedModel) }
+        guard session == token, !Task.isCancelled else { await worker.close(); throw CancellationError() }
+        // Ethan expects the command microphone meter during “Starting”.
+        // Never touch hardware for file checks, or before warm-worker adoption
+        // and its hint checks finish. A missing input may arrive during loading.
+        if recording == nil, warmed == nil, selectedModel != .appleLocal, !recoverBeforeAudio,
+           onStartingLevel != nil, let device = try? inputDevice?() {
+            onStartingLevel?(nil)
+            do {
+                try open(MicrophoneCapture(device: device), token: token, cursor: captureCursor, deliver: nil)
+            } catch { diagnostics?.failure("speech.meter.start_failed", error) }
+        }
         let preparing = Diagnostics.now
         var appliedWordHintsRevision = wordHintsRevision
         do {
@@ -455,16 +514,28 @@ import CoreAudio
             var metrics = ["ms": (Diagnostics.now - preparing) * 1000]
             if selectedModel.neuralPlacementKnown { metrics["ane_plan_share"] = share }
             diagnostics?.record("speech.model.ready", numbers: metrics, info: ["model": selectedModel.rawValue])
-        } catch { await worker.close(); throw error }
+            try Task.checkCancellation()
+        } catch {
+            if session == token { invalidateStartingInput() }
+            await worker.close(); throw error
+        }
         // Live capture opens only the selected microphone, pinned before its
         // unit starts (see MicrophoneCapture). A recorded check opens none.
         let capture: MicrophoneCapture?
         do {
             if recording == nil {
+                // Resolve again at admission. The default and available USB
+                // devices may both have changed while the model was loading.
+                refreshInput?()
                 guard let device = try inputDevice?() else { throw BridgeError.message("No supported microphone is available.") }
-                capture = try MicrophoneCapture(device: device)
+                if let current = self.capture, current.matches(device, hardware: current.deviceFormat) {
+                    capture = current
+                } else {
+                    invalidateStartingInput()
+                    capture = try MicrophoneCapture(device: device)
+                }
             } else { capture = nil }
-        } catch { await worker.close(); throw error }
+        } catch { invalidateStartingInput(); await worker.close(); throw error }
         if let capture { diagnostics?.record("speech.capture.formats", numbers: capture.formatDiagnostics(), info: ["phase": "after_route"]) }
         let file: AVAudioFile?
         do { file = try recording.map { try AVAudioFile(forReading: $0) } }
@@ -474,6 +545,7 @@ import CoreAudio
         else if let file { format = file.processingFormat }
         else { await worker.close(); throw BridgeError.message("No supported microphone is available.") }
         guard format.sampleRate > 0, format.channelCount > 0, format.commonFormat == .pcmFormatFloat32 else {
+            invalidateStartingInput()
             await worker.close()
             throw BridgeError.message("No supported microphone is available.")
         }
@@ -488,7 +560,7 @@ import CoreAudio
             // Runs on Core Audio's input thread with an owned buffer, like the
             // former engine tap: it touches only the stream, these counters
             // and main-actor hops.
-            let deliver: (AVAudioPCMBuffer) -> Void = { [weak self] buffer in
+            let deliver: (AVAudioPCMBuffer) -> Void = { buffer in
                 if !reportedBufferFormat {
                     reportedBufferFormat = true
                     // Same uptime clock as capture_handoff; measured once, never per frame.
@@ -499,38 +571,12 @@ import CoreAudio
                 guard let mark = captureCursor.captureIfOpen() else { return }
                 continuation.yield(Frame(buffer: mono, sequence: mark.sequence, capturedAt: mark.capturedAt, audioEnd: nil))
             }
-            let level: (InputAudioLevel) -> Void = { [weak self] reading in
-                if captureCursor.offerMeter(reading) {
-                    Task { @MainActor [weak self] in
-                        let latest = captureCursor.takeMeter()
-                        guard self?.session == token, let latest else { return }
-                        self?.onLevel?(latest)
-                    }
-                }
+            if self.capture === capture {
+                capture.recognition.enable(deliver)
+            } else {
+                do { try open(capture, token: token, cursor: captureCursor, deliver: deliver) }
+                catch { stop(); await worker.close(); throw error }
             }
-            let sampleRate = format.sampleRate, channelCount = format.channelCount
-            let configurationChanged: @Sendable () -> Void = { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.session == token, let capture = self.capture else { return }
-                    let hardware = capture.deviceFormat
-                    self.diagnostics?.record("speech.capture.configuration_changed", numbers: ["sample_rate": hardware?.mSampleRate ?? 0, "channels": Double(hardware?.mChannelsPerFrame ?? 0), "device": Double(capture.currentDevice ?? 0)], info: ["engine_running": String(capture.isRunning)])
-                    // Starting also reports its running state. A settled,
-                    // running pinned route needs no stop/model reload.
-                    let selected = try? self.inputDevice?()
-                    if capture.isRunning, selected == capture.currentDevice,
-                       hardware?.mSampleRate == sampleRate, hardware?.mChannelsPerFrame == channelCount {
-                        self.diagnostics?.record("speech.capture.configuration_settled")
-                        return
-                    }
-                    self.onConfigurationChange?()
-                }
-            }
-            // Observe before starting: a stop/configuration event during start
-            // must not leave a running-looking listener with no audio.
-            self.capture = capture
-            do { try capture.start(bufferFrames: SpeechContinuity.captureFrames, onBuffer: deliver, onLevel: level, onConfigurationChange: configurationChanged) }
-            catch { stop(); await worker.close(); throw error }
-            diagnostics?.record("speech.capture.formats", numbers: capture.formatDiagnostics(), info: ["phase": "after_start"])
         }
         resultAudioSeconds = 0; resultWasFlushed = false; recordingError = nil
         customSpeech = TimedCustomSpeech(); customGroup = nil

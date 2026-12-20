@@ -1397,3 +1397,9 @@ Run 50446503953 passed both click paths, then the test process exited 139 after 
 ## 19 December 2026 — Automatic video pauses follow the command microphone
 
 Codex call presence and mute state excluded ordinary speech even with working command audio. Bind the live frame callback to the listening lifecycle and both video gates. Use a real playback signal to establish the Mac reference before making filtered decisions. A live raw meter alone proves neither reference availability nor a successful browser pause. Exercise the actual listener callback, worker, detector and hold/release path with injected audio and a fake bridge. Check the installed app's live levels independently of call state.
+
+## 20 December 2026 — A dock rule can be configured while a manual choice takes priority
+
+Check listening intent, the live input route and model readiness separately. A manual Off survived a reconnect as designed. After manual On, the selected input had already returned but model preparation took 24.3 seconds. The old meter displayed Off throughout that wait. Keep both manual choices persistent and expose the existing return to automatic listening on Home.
+
+Use the same pinned input for the meter and recognition. During a cold neural start, take the recognition admission snapshot before rendering each buffer. A render already in progress must never become part of the first command. Recheck the selected device, running state and format before admitting audio. File checks, including recorded-live fixtures, must still never open a microphone. Test startup at 16 and 48 kHz and test route changes separately from recognition readiness.

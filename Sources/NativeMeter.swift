@@ -14,16 +14,17 @@ import AppKit
 struct NativeMeter: View, Equatable {
     let meter: AudioMeter
     let active: Bool
+    var starting = false
     var renderingAllowed = true
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.meter === rhs.meter && lhs.active == rhs.active && lhs.renderingAllowed == rhs.renderingAllowed
+        lhs.meter === rhs.meter && lhs.active == rhs.active && lhs.starting == rhs.starting && lhs.renderingAllowed == rhs.renderingAllowed
     }
     var body: some View {
         if renderingAllowed {
-            ObservedMicrophoneMeter(meter: meter, active: active)
+            ObservedMicrophoneMeter(meter: meter, active: active, starting: starting)
         } else {
-            MicrophoneMeterReadout(display: meter.display, active: active, publication: nil, timing: nil)
+            MicrophoneMeterReadout(display: meter.display, listening: active, starting: starting, publication: nil, timing: nil)
         }
     }
 }
@@ -33,8 +34,9 @@ struct NativeMeter: View, Equatable {
 private struct ObservedMicrophoneMeter: View {
     @ObservedObject var meter: AudioMeter
     let active: Bool
+    let starting: Bool
     var body: some View {
-        MicrophoneMeterReadout(display: meter.display, active: active, publication: meter.publication, timing: meter.timing)
+        MicrophoneMeterReadout(display: meter.display, listening: active, starting: starting, publication: meter.publication, timing: meter.timing)
     }
 }
 
@@ -43,9 +45,11 @@ private struct ObservedMicrophoneMeter: View {
 // receives a value snapshot rather than subscribing to live meter changes. — GPT-6.1 Sol
 private struct MicrophoneMeterReadout: View {
     let display: AudioMeter.Display
-    let active: Bool
+    let listening: Bool
+    let starting: Bool
     let publication: AudioMeter.Publication?
     let timing: AudioMeter.Timing?
+    private var active: Bool { listening || (starting && display.duringStartup) }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
@@ -85,12 +89,12 @@ private struct MicrophoneMeterReadout: View {
     }
 
     private var value: String {
-        guard active else { return "Off" }
+        guard active else { return starting ? "Starting…" : "Off" }
         guard let db = display.rmsDBFS else { return "Unavailable" }
         return db.isFinite ? String(format: "%.0f dBFS", db) : "Silence"
     }
     private var spokenValue: String {
-        guard active, let db = display.rmsDBFS else { return active ? "Unavailable" : "Off" }
+        guard active, let db = display.rmsDBFS else { return value }
         let level = db.isFinite ? String(format: "%.0f decibels below full scale", max(0, -db)) : "Silence"
         return level + (display.clipping ? ", input reached full scale" : "")
     }

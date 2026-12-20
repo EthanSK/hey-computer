@@ -82,6 +82,47 @@ struct ListeningSettingsButton: View {
     }
 }
 
+struct FollowListeningRuleButton: View {
+    @ObservedObject var model: GateModel
+    var editing = false
+    var body: some View {
+        Button("Use saved condition", systemImage: "arrow.triangle.2.circlepath") { model.followListeningRule() }
+            .disabled(editing || model.busy)
+            .help(editing ? "Save or cancel your changes first." : model.busy ? ControlHelp.busy : "Clear your manual choice and check the saved condition now.")
+            .accessibilityIdentifier("followListeningRule")
+    }
+}
+
+struct ListeningOverrideNotice: View {
+    @ObservedObject var model: GateModel
+    var body: some View {
+        if model.listeningRuleOverridden {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    summary.fixedSize()
+                    Spacer()
+                    FollowListeningRuleButton(model: model).fixedSize()
+                }
+                VStack(alignment: .leading) {
+                    summary
+                    FollowListeningRuleButton(model: model)
+                }
+            }.controlSize(.small)
+        }
+    }
+    private var explanation: String {
+        if model.listeningRule.condition == .docked {
+            return model.manualListeningOff ? "Listening stays off when you dock." : "Listening stays on when you undock."
+        }
+        return model.manualListeningOff ? "Listening stays off until you switch back." : "Listening stays on until you switch back."
+    }
+    private var summary: some View {
+        Text(explanation)
+            .font(.caption).foregroundStyle(.secondary)
+            .accessibilityIdentifier("listeningOverride")
+    }
+}
+
 struct ListeningSettings: View {
     @ObservedObject var model: GateModel
     @State private var draft: ListeningRule
@@ -92,7 +133,6 @@ struct ListeningSettings: View {
         _draft = State(initialValue: model.listeningRule)
     }
     private var editing: Bool { draft != model.listeningRule }
-    private var overridden: Bool { model.manualListeningEnabled || model.manualListeningOff }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -153,13 +193,10 @@ struct ListeningSettings: View {
             LabeledContent("Active displays") { Text("\(model.dock.activeDisplays)").monospacedDigit() }
             DockStatus(dock: model.dock)
             if model.automaticListening {
-                if overridden {
+                if model.listeningRuleOverridden {
                     Text(model.manualListeningEnabled ? "You turned listening on manually. It stays on until you turn it off or use the condition." :
                         "You turned listening off. It stays off until you turn it on or use the condition.")
-                    Button("Use saved condition", systemImage: "arrow.triangle.2.circlepath") { model.followListeningRule() }
-                        .disabled(editing || model.busy)
-                        .help(editing ? "Save or cancel your changes first." : model.busy ? ControlHelp.busy : "Clear your manual choice and check the saved condition now.")
-                        .accessibilityIdentifier("followListeningRule")
+                    FollowListeningRuleButton(model: model, editing: editing)
                 } else if model.listeningRule.condition == .script {
                     Text(model.listeningCheck).foregroundStyle(.secondary)
                     Button("Check again", systemImage: "arrow.clockwise") { model.recheckListeningRule() }

@@ -64,6 +64,60 @@ import XCTest
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             .write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
     }
+    func testStartingMeterShowsOnlyNewLevelsAndDoesNotDriveLights() async throws {
+        let meter = AudioMeter()
+        var effects = 0
+        meter.micLightLevel = { _ in effects += 1 }
+        let now = ProcessInfo.processInfo.systemUptime
+        let input = InputAudioLevel(rmsAmplitude: 0.125, peakAmplitude: 0.2, capturedAt: now)
+        let starting = NativeMeter(meter: meter, active: false, starting: true)
+        XCTAssertNotEqual(starting, NativeMeter(meter: meter, active: false))
+        for live in [false, true] {
+            if live { meter.show(input, now: now, duringStartup: true) }
+            XCTAssertEqual(meter.display.duringStartup, live)
+            XCTAssertEqual(effects, 0)
+            let (owned, view) = window(starting, width: 330, scheme: live ? .dark : .light)
+            await settle(view)
+            try capture(view, name: live ? "loading-with-input" : "loading")
+            owned.close()
+        }
+        meter.show(input, now: now)
+        XCTAssertEqual(effects, 1)
+        XCTAssertFalse(meter.display.duringStartup)
+        meter.reset()
+        XCTAssertNil(meter.display.rmsDBFS)
+    }
+
+    func testManualOverridesAndReturnToDockCondition() async throws {
+        guard Diagnostics.hasControlFixtureEnvironment else { throw XCTSkip("Requires isolated preferences") }
+        let defaults = UserDefaults.standard
+        let keys = ["automaticListening", "listeningEnabled", "listeningManualOff", "listeningRule"]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        let prefs = ListeningPreferences(defaults: defaults)
+        prefs.automatic = true
+        prefs.rule = .init(condition: .docked, delay: 120)
+        for on in [false, true] {
+            prefs.manualEnabled = on
+            prefs.manualOff = !on
+            let model = GateModel(enableSpotifyControl: false)
+            XCTAssertTrue(model.listeningRuleOverridden)
+            XCTAssertEqual(model.listeningToggleOn, on)
+            for width: CGFloat in [320, 510] {
+                let (owned, view) = window(ListeningOverrideNotice(model: model), width: width, scheme: on ? .dark : .light)
+                await settle(view)
+                try capture(view, name: "manual-\(on)-\(Int(width))")
+                owned.close()
+            }
+            model.followListeningRule()
+            XCTAssertFalse(model.listeningRuleOverridden)
+            XCTAssertFalse(prefs.manualEnabled || prefs.manualOff)
+            XCTAssertTrue(prefs.automatic)
+            XCTAssertEqual(prefs.rule.delay, 120)
+            XCTAssertEqual(prefs.rule.condition, .docked)
+        }
+    }
+
     func testActualNativeMeterStatesAndFrequencyCurveRenderWithoutAudio() async throws {
         let meter = AudioMeter()
         for (name, rms, peak, active, scheme) in [

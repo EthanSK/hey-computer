@@ -1925,6 +1925,7 @@ extension GateModel {
     @Published private(set) var manualListeningOff = ListeningPreferences().manualOff {
         didSet { listeningPreferences.manualOff = manualListeningOff }
     }
+    var listeningRuleOverridden: Bool { automaticListening && (manualListeningEnabled || manualListeningOff) }
     @Published private(set) var listeningRule = ListeningPreferences().rule
     @Published private(set) var listeningCheck = ""
     private let conditionRunner = ListeningScriptCheck()
@@ -3724,6 +3725,10 @@ extension GateModel {
         }
         meter.artworkLevel = { [weak artwork] in artwork?.read($0) }
         listener.onLevel = { [weak self] in self?.meter.show($0) }
+        listener.onStartingLevel = { [weak self] reading in
+            guard let reading else { self?.meter.reset(); return }
+            self?.meter.show(reading, duringStartup: true)
+        }
         videoSpeech.onSpeech = { [weak self] in self?.nearbyVoiceDetected = $0 }
         listener.onError = { [weak self] error in
             guard let self else { return }
@@ -3892,6 +3897,10 @@ extension GateModel {
             }
             self.computeDetail = "Encoder: \(Int((share * 100).rounded()))% estimated work assigned to Neural Engine; CPU also used. GPU excluded. This is a compiler estimate, not measured usage."
         }
+        listener.refreshInput = { [weak self] in
+            guard let self, !self.enabled else { return }
+            self.inputs.refresh()
+        }
         listener.inputDevice = { [weak self] in
             guard let input = self?.inputs.selected else { throw BridgeError.message("Selected microphone is unavailable. Choose a microphone on Home.") }
             return input.id
@@ -3901,6 +3910,7 @@ extension GateModel {
             // Logs which rule chose the new command microphone, never its name or UID. — Claude Opus 5.5
             Diagnostics.shared.record("speech.input.route_changed", info: ["rule": self.inputs.routeRule.rawValue,
                 "available": String(self.inputs.selected != nil)])
+            self.listener.invalidateStartingInput()
             self.restartMicrophone(settle: true)
         }
         inputs.onInventoryChange = { [weak self] in self?.switchInputMicrophones.refresh() }
@@ -5065,6 +5075,9 @@ extension GateModel {
 #if DEBUG
         commandFixtureListenerStarts += 1
 #endif
+        // Re-read the selected/default device after permission or a dock
+        // reconnect, even if the USB inventory notification was coalesced.
+        if !enabled { inputs.refresh() }
         try await listener.start()
     }
     // An armed fixture refuses every start. Other disposable control fixtures may use
