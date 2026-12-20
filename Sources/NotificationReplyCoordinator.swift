@@ -577,7 +577,7 @@ import Foundation
             }
         }
         if !rule.after.isEmpty || (rule.sentence.mode == .on && !rule.sentence.after.isEmpty),
-           now > span[span.count - 1].end + candidate.commandSeconds { return .reject }
+           now > span[span.count - 1].end + NotificationReplyCore.Limits.controlFreshnessSeconds { return .reject }
         if settings.needsFollowingContext(key, words: words, end: range.upperBound, starts: candidate.utteranceStarts, breaks: breaks), !candidate.finalized {
             // Native command flushing proves stable words, not silence. Reuse actual
             // decoded progress and the existing PCM quiet counter; no new listener/timer.

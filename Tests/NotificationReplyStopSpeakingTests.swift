@@ -389,6 +389,7 @@ import Foundation
             check(core.openChatRequests == 0 && core.phase == .announcing, "Pending verdict has no navigation effect")
             approved = true; core.tick(now: 12.1)
             check(core.openChatRequests == 1 && !core.canDispatch && core.phase == .announcing, "Approved navigation preserves the speaking owner")
+            check(core.openChatDeadlines.first == update.words.last!.end + 5, "More time to reply does not extend a stale chat action")
             core.tick(now: 12.2)
             check(core.openChatRequests == 1 && attempts >= 2, "The same occurrence is not replayed after verification")
             core = typing(); core.observe(update, now: 12)

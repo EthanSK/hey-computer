@@ -401,11 +401,11 @@ import SwiftUI
             f.clock.time = 101
             _ = try c.audioEnded(event: event, instance: c.instance, uptime: 101, wall: f.clock.wallBase + 101, completed: true)
             let text = scenario == "reply" ? "Reply" : scenario == "unrelated" ? "Weather" : "Hello"
-            f.clock.time = 107
+            f.clock.time = 109
             c.recognized(.init(batch: UUID(), text: text, words: [.init(text: text.lowercased(),
-                start: scenario == "pre-exit" ? 100 : 105.9, end: 106)], stableWords: 0))
-            c.processed(through: 107)
-            f.clock.time = 108.6
+                start: scenario == "pre-exit" ? 100 : 107.9, end: 108)], stableWords: 0))
+            c.processed(through: 109)
+            f.clock.time = 110.6
             c.checkBounds()
             XCTAssertEqual(try c.status(event: event, instance: c.instance)["reason"] as? String,
                 scenario == "reply" ? "reply-command-unconfirmed" : "no-command", scenario)
@@ -1436,12 +1436,12 @@ import SwiftUI
         _ = try await prepare(f, event: event)
         _ = try await fallback(f, event: event)
         let batch = UUID()
-        f.clock.time = 106.9; m.processed(through: 106)
-        let words: [NotificationReplyCore.Word] = [.init(text: "reply", start: 104.9, end: 105), .init(text: "yes", start: 105.2, end: 105.3)]
+        f.clock.time = 108.9; m.processed(through: 108)
+        let words: [NotificationReplyCore.Word] = [.init(text: "reply", start: 106.9, end: 107), .init(text: "yes", start: 107.2, end: 107.3)]
         m.recognized(.init(batch: batch, text: "Reply yes", words: words, stableWords: 0))
         XCTAssertEqual(shown.last?.confirmingReply, true)
         XCTAssertEqual(finalizations.count, 1, "Initial Reply requests the actual selected provider's native finalizer")
-        f.clock.time = 107.1; m.checkBounds()
+        f.clock.time = 109.1; m.checkBounds()
         XCTAssertEqual(shown.last?.confirmingReply, true)
         m.recognized(.init(batch: batch, text: "Reply yes", words: words, stableWords: 2))
         XCTAssertEqual(shown.last?.phase, .composing)
@@ -1997,15 +1997,15 @@ import SwiftUI
         XCTAssertEqual(first["visualDeliveredUptime"] as? Double, 90)
         XCTAssertEqual(first["opportunityUptime"] as? Double, 100, "An old delivered notice does not consume the new first HUD opportunity")
         XCTAssertEqual(panels.last?.phase, .waiting)
-        XCTAssertEqual(panels.last?.commandSeconds, 5)
-        f.clock.time = 104.5
+        XCTAssertEqual(panels.last?.commandSeconds, 7)
+        f.clock.time = 106.5
         let duplicate = try await fallback(f, event: event)
         XCTAssertEqual(duplicate["opportunityUptime"] as? Double, 100)
-        XCTAssertThrowsError(try f.coordinator.audioStarted(event: event, instance: f.coordinator.instance, uptime: 104.5, wall: f.clock.wallBase + 104.5))
-        XCTAssertThrowsError(try f.coordinator.audioEnded(event: event, instance: f.coordinator.instance, uptime: 104.5, wall: f.clock.wallBase + 104.5, completed: true))
+        XCTAssertThrowsError(try f.coordinator.audioStarted(event: event, instance: f.coordinator.instance, uptime: 106.5, wall: f.clock.wallBase + 106.5))
+        XCTAssertThrowsError(try f.coordinator.audioEnded(event: event, instance: f.coordinator.instance, uptime: 106.5, wall: f.clock.wallBase + 106.5, completed: true))
         f.coordinator.recognized(.init(batch: UUID(), text: "Reply yes End reply", words: [
-            .init(text: "reply", start: 104.5, end: 104.6), .init(text: "yes", start: 104.7, end: 104.8),
-            .init(text: "end", start: 105, end: 105.1), .init(text: "reply", start: 105.2, end: 105.3)], stableWords: 4))
+            .init(text: "reply", start: 106.5, end: 106.6), .init(text: "yes", start: 106.7, end: 106.8),
+            .init(text: "end", start: 107, end: 107.1), .init(text: "reply", start: 107.2, end: 107.3)], stableWords: 4))
         XCTAssertEqual(f.calls.count, 0, "Capture cannot submit before actual no-media/FIFO cleanup")
         _ = try await f.coordinator.mediaReleased(event: event, instance: f.coordinator.instance, released: true)
         await f.coordinator.waitForPendingDelivery()
@@ -2074,11 +2074,11 @@ import SwiftUI
             deliveredUptime: 90, deliveredWall: f.clock.wallBase + 90,
             skipReason: "audio-unavailable-before-start", expiresAt: f.clock.wallBase + 103)
         XCTAssertEqual(result["opportunityKind"] as? String, "visual")
-        f.clock.time = 105.2
+        f.clock.time = 107.2
         f.coordinator.recognized(.init(batch: UUID(), text: "Reply yes", words: [
-            .init(text: "reply", start: 105.2, end: 105.3), .init(text: "yes", start: 105.4, end: 105.5)], stableWords: 2))
-        XCTAssertEqual(try f.coordinator.status(event: event, instance: f.coordinator.instance)["phase"] as? String, "waiting", "Speech beyond five seconds cannot activate")
-        f.coordinator.processed(through: 106); f.clock.time = 107.6; f.coordinator.checkBounds()
+            .init(text: "reply", start: 107.2, end: 107.3), .init(text: "yes", start: 107.4, end: 107.5)], stableWords: 2))
+        XCTAssertEqual(try f.coordinator.status(event: event, instance: f.coordinator.instance)["phase"] as? String, "waiting", "Speech beyond seven seconds cannot activate")
+        f.coordinator.processed(through: 108); f.clock.time = 109.6; f.coordinator.checkBounds()
         XCTAssertEqual(try f.coordinator.status(event: event, instance: f.coordinator.instance)["reason"] as? String, "no-command")
         XCTAssertEqual(f.calls.count, 0)
         await f.coordinator.shutdown()
@@ -2368,7 +2368,7 @@ import SwiftUI
         try captureInertPanel(panel, name: "short-reply")
         hud.show(.init(event: event, phase: .waiting, reason: "", spokenText: "Ready."))
         XCTAssertLessThanOrEqual(panel.host.fittingSize.height, panel.frame.height + 1)
-        try captureInertPanel(panel, name: "waiting-five-seconds")
+        try captureInertPanel(panel, name: "waiting-seven-seconds")
         // Each phase is its own fixture event: the panel keeps an event's first outcome. — Claude Opus 5.5
         for phase in [NotificationReplyCore.Phase.preparing, .announcing, .waiting, .composing, .releasing, .cancelled, .unavailable, .queued, .delivered] {
             hud.show(.init(event: UUID(), phase: phase, reason: "", spokenText: "Exact original notification remains readable.", replyText: phase == .composing ? "Reply draft." : ""))

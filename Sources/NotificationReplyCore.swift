@@ -35,7 +35,6 @@ struct NotificationReplyCore {
         let context: UUID
         let identity: String
         let confirmationSeconds: Double
-        let commandSeconds: Double
         var finalized = false
         var processedThrough: Double?
         var utteranceStarts: Set<Int> = []
@@ -121,7 +120,10 @@ struct NotificationReplyCore {
     struct Limits: Equatable, Codable {
         var idleSeconds: Double = 60
         var replySeconds: Double = 120
-        var commandSeconds: Double { 5 }
+        // “Two more seconds to respond” applies to starting Reply after the
+        // announcement or silent prompt. Keep stale controls on their own clock.
+        var commandSeconds: Double { 7 }
+        static let controlFreshnessSeconds: Double = 5
         var confirmationSeconds: Double { 1.5 }
         // A finite allowance for the selected provider's native final decode.
         // Explicit notification End does not require whole-room quiet. — GPT-6.1 Sol
@@ -400,7 +402,7 @@ struct NotificationReplyCore {
         if !(manualFinish && phase == .composing), let ended = opportunityAt,
            now - ended > limits.maxHoldSeconds { cancel("session-limit"); return }
         // Without a listener there is no native-final drain to await. Offer the
-        // same existing five-second opportunity for an explicit click only.
+        // same reply window for an explicit click only.
         if !spokenInputAvailable, phase == .waiting, let ended = opportunityAt,
            now - ended >= limits.commandSeconds { cancel("no-command"); return }
         evaluate(now: now)
@@ -609,7 +611,7 @@ struct NotificationReplyCore {
                 guard permitsSpokenControl(.openChat, span: span, in: all) else { continue }
                 openedChatThrough = span.last.word.end
                 navigationWords.append(contentsOf: span.tokens.map(\.position))
-                openChatDeadlines.append(span.last.word.end + limits.commandSeconds)
+                openChatDeadlines.append(span.last.word.end + Limits.controlFreshnessSeconds)
             }
         }
     }
@@ -685,7 +687,7 @@ struct NotificationReplyCore {
         })
         return approveSpokenControl(.init(control: control, text: text, range: first..<(last + 1),
             words: all.map(\.word), context: span.first.position.batch, identity: identity,
-            confirmationSeconds: limits.confirmationSeconds, commandSeconds: limits.commandSeconds,
+            confirmationSeconds: limits.confirmationSeconds,
             finalized: batches.last?.utteranceEnded == true, processedThrough: processedThrough, utteranceStarts: starts))
     }
 

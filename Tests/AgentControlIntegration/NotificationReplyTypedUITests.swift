@@ -290,7 +290,7 @@ import SwiftUI
         v.canSayReply = false
         let content = NotificationReplyHUDContent(presentation: v)
         XCTAssertEqual(content.title, "Type reply")
-        XCTAssertEqual(content.detail, "Click Type reply within 5 seconds.")
+        XCTAssertEqual(content.detail, "Click Type reply within 7 seconds.")
         XCTAssertTrue(NotificationReplyHUD.offersTyping(v))
         let (hud, defaults, suite) = try makeHUD("typed-only"); defer { hud.clear(); defaults.removePersistentDomain(forName: suite) }
         var began = 0

@@ -42,7 +42,7 @@ the old fixed deadline only after manual composing is observed. Missing owner re
 recognition loss, Voice priority, disabled listening, stale origin or dismissal still cancels.
 No new listener/poller is introduced. End/Cancel/guard decisions stop renewal and get one finite
 seven-second cleanup allowance from that first decision, followed by actual FIFO finalization.
-Legacy/no-feature deadlines and the finite five-second initial opportunity stay unchanged.
+Legacy clients keep their composition deadlines. The initial Reply window lasts seven seconds.
 
 An explicit click can take over the same manual attempt as a typed draft. The app alone owns that draft; recognition cannot edit it or execute words typed inside it. An explicitly spoken notification dismissal can still close the panel when the shared listener is currently available. The panel becomes keyboard-eligible only on the clicked display after synchronous app admission. Return or **Submit reply** sends; Shift–Return adds a new line, and Command–Return remains supported. Input-method confirmation and held-key repeats do not submit. Cancel uses the existing dismissal; submission uses the canonical `end-reply` media/FIFO cleanup and once-only claim. The envelope records `inputKind:typed` and `finish:reply-button` instead of claiming microphone transcription.
 
@@ -119,7 +119,7 @@ Operations, all scoped to one notification UUID:
   verified physical speaker/DAC onset; command opportunity is anchored to actual child exit below.
 - `notificationReply.audioEnded`: `eventID`, `endedUptime`, `endedWall`, `completed` from that
   same audio child's exit. A failed, stale or discontinuous-clock exit cancels without sending.
-  The spoken command must start in the following five seconds. Recognition can arrive later;
+  The spoken command must start in the following seven seconds. Recognition can arrive later;
   Hey Computer uses the captured audio/word timeline and bounded recognition confirmation.
 - `notificationReply.fallbackReady`: `eventID`, `instance`, `deliveredUptime`, `deliveredWall`,
   `skipReason`. This optional capability opens a visual-only opportunity for intended speech that
@@ -141,7 +141,7 @@ Operations, all scoped to one notification UUID:
   Both original delivery clocks must be finite, agree with the continuous app clock, and be no
   older than the existing 180-second setup bound. The current exact session must still be
   preparing, with a valid origin and no audio start or prior opportunity. After revalidation,
-  the app synchronously presents Say Reply and anchors its FIRST five-second window to that
+  the app synchronously presents Say Reply and anchors its first seven-second window to that
   readiness transition. An older banner timestamp is retained separately, never called fresh.
   Audio exit and visual readiness are mutually exclusive; an identical duplicate returns the
   original anchor, while conflicting facts are invalid. Cancelled/stale sessions never reopen.
@@ -219,7 +219,7 @@ its existing deadline. A late valid setup/announcement cannot shorten the permit
 `commandDrainSeconds`, and `maxHoldSeconds`, plus `endConfirmationSeconds` for native End finalization.
 Initial confirmation stays 1.5 seconds and initial drain 2.1 seconds; only End has a 3.5-second
 confirmation allowance for the selected recognizer's actual native final result. Nemotron explicitly finishes its existing SDK stream between input frames; it does not wait for whole-room quiet. An unchanged timed End prefix completes before any later captured words, while changed or late results cannot send. The maximum
-hold is 194.6 seconds with a 180-second reply. These are read from the app, not settings imported
+hold is 196.6 seconds with a 180-second reply. These are read from the app, not settings imported
 from the temporarily disabled standalone pilot. The corresponding status result/file repeats the
 identity and phase/reason/releaseRequested fields. Status never returns captured text.
 
@@ -290,8 +290,8 @@ The original lifecycle callback schemas and notification protocol integer remain
 The example numbers are synthetic. Before a window opens, kind is `none` and the three clocks are
 null. Successful speech uses kind `audio`, its real exit as opportunityUptime, and null visual clocks.
 Metadata contains no notification or reply body. The two-second wording in old receipts is historical;
-current app-owned `limits.commandSeconds` is 5, with unchanged initial confirmation/drain and End-only
-allowance. Settings and the visible prompt compose that same bound. Maximum hold is 194.6 seconds.
+current app-owned `limits.commandSeconds` is 7, with unchanged initial confirmation/drain and End-only
+allowance. Settings and the visible prompt compose that same bound. Maximum hold is 196.6 seconds.
 
 A visual-only notification owns no audio child or initial speaker pause. Its accepted manual Reply
 uses the same separate composing-video owner as an audio reply. The explicit initial refusal receipt and
