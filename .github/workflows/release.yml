@@ -140,7 +140,7 @@ jobs:
           candidate="$RUNNER_TEMP/recovered-release.noindex"
           gh run download "$RECOVER_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "signed-release-$RECOVER_RUN_ID" --dir "$candidate"
           mkdir -p "$HELLOCHAT_BUILD_DIR"
-          for name in Hey-Computer-macOS-arm64.zip SHA256SUMS appcast.xml; do
+          for name in Hey-Mac-macOS-arm64.zip SHA256SUMS appcast.xml; do
             cp -c "$candidate/$name" "$HELLOCHAT_BUILD_DIR/$name"
           done
           cp "$candidate/release-manifest.json" "$RUNNER_TEMP/release-manifest.json"
@@ -152,15 +152,15 @@ jobs:
           cd "$HELLOCHAT_BUILD_DIR"
           shasum -a 256 -c SHA256SUMS
           signature=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("appcast.xml").find("channel/item/enclosure").attrib["{http://www.andymatuschak.org/xml-namespaces/sparkle}edSignature"])')
-          "$HELLOCHAT_SPARKLE_TOOLS/sign_update" --ed-key-file "$SPARKLE_KEY_FILE" --verify Hey-Computer-macOS-arm64.zip "$signature"
-          ditto -x -k Hey-Computer-macOS-arm64.zip .
-          codesign --verify --deep --strict "Hey Computer.app"
-          codesign -dv --verbose=3 "Hey Computer.app" 2>&1 | grep -Fx 'TeamIdentifier=T34G959ZG8'
-          xcrun stapler validate "Hey Computer.app"
-          spctl --assess --type execute --verbose=2 "Hey Computer.app"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "Hey Computer.app"/Contents/Info.plist)" = com.ethansk.HeyChat
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "Hey Computer.app"/Contents/Info.plist)" = "${tag#v}"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "Hey Computer.app"/Contents/Info.plist)" = "$(jq -er .build "$receipt")"
+          "$HELLOCHAT_SPARKLE_TOOLS/sign_update" --ed-key-file "$SPARKLE_KEY_FILE" --verify Hey-Mac-macOS-arm64.zip "$signature"
+          ditto -x -k Hey-Mac-macOS-arm64.zip .
+          codesign --verify --deep --strict "Hey Mac.app"
+          codesign -dv --verbose=3 "Hey Mac.app" 2>&1 | grep -Fx 'TeamIdentifier=T34G959ZG8'
+          xcrun stapler validate "Hey Mac.app"
+          spctl --assess --type execute --verbose=2 "Hey Mac.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "Hey Mac.app"/Contents/Info.plist)" = com.ethansk.HeyChat
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "Hey Mac.app"/Contents/Info.plist)" = "${tag#v}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "Hey Mac.app"/Contents/Info.plist)" = "$(jq -er .build "$receipt")"
           printf 'HELLOCHAT_RELEASE_TAG=%s\nHELLOCHAT_RELEASE_COMMIT=%s\n' "$tag" "$source" >> "$GITHUB_ENV"
       - name: Prepare immutable draft
         id: draft
@@ -169,7 +169,7 @@ jobs:
           set -euo pipefail
           # Publish the selected commit with this workflow's scoped token. — GPT-6.1 Sol
           release_commit="${HELLOCHAT_RELEASE_COMMIT:-$GITHUB_SHA}"
-          display_name=$(/usr/libexec/PlistBuddy -c 'Print CFBundleName' "$HELLOCHAT_BUILD_DIR/Hey Computer.app/Contents/Info.plist")
+          display_name=$(/usr/libexec/PlistBuddy -c 'Print CFBundleName' "$HELLOCHAT_BUILD_DIR/Hey Mac.app/Contents/Info.plist")
           if release=$(gh release view "$HELLOCHAT_RELEASE_TAG" --json isDraft,targetCommitish); then
             jq -e --arg commit "$release_commit" '.isDraft and .targetCommitish == $commit' <<< "$release" >/dev/null
           else
@@ -192,7 +192,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
           path: |
-            ${{ env.HELLOCHAT_BUILD_DIR }}/Hey-Computer-macOS-arm64.zip
+            ${{ env.HELLOCHAT_BUILD_DIR }}/Hey-Mac-macOS-arm64.zip
             ${{ env.HELLOCHAT_BUILD_DIR }}/SHA256SUMS
             ${{ env.HELLOCHAT_BUILD_DIR }}/appcast.xml
             ${{ env.HELLOCHAT_BUILD_DIR }}/release-manifest.json
@@ -242,7 +242,7 @@ jobs:
           asset_api="repos/$GITHUB_REPOSITORY/releases/$release_id/assets"
           # GitHub exposes a digest for each fully accepted asset. After a
           # failed network response, read back before deciding to retry.
-          for file in "$HELLOCHAT_BUILD_DIR/Hey-Computer-macOS-arm64.zip" \
+          for file in "$HELLOCHAT_BUILD_DIR/Hey-Mac-macOS-arm64.zip" \
                       "$HELLOCHAT_BUILD_DIR/SHA256SUMS" "$HELLOCHAT_BUILD_DIR/appcast.xml" \
                       "$RUNNER_TEMP/release-manifest.json"; do
             name=${file##*/}
@@ -275,7 +275,7 @@ jobs:
           # HTTP/2 protocol/partial-transfer failures need a bounded retry too;
           # checksums and byte equality still decide verification after download.
           # Found and fixed by GPT-6.1 Sol. — GPT-6.1 Sol
-          for name in Hey-Computer-macOS-arm64.zip SHA256SUMS appcast.xml release-manifest.json; do
+          for name in Hey-Mac-macOS-arm64.zip SHA256SUMS appcast.xml release-manifest.json; do
             curl --fail --silent --show-error --location --http1.1 --retry 3 --retry-all-errors --retry-max-time 900 --connect-timeout 20 --max-time 900 \
               "https://github.com/$GITHUB_REPOSITORY/releases/download/$HELLOCHAT_RELEASE_TAG/$name" -o "$name"
           done

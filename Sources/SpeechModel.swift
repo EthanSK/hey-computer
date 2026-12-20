@@ -70,7 +70,7 @@ enum SpeechModel: String, CaseIterable, Identifiable, Sendable {
     }
     var missingFilesMessage: String {
         guard let store = SpeechModelStore.live, !store.catalog.bundled.contains(rawValue) else {
-            return "Local speech model is missing. Reinstall Hey Computer."
+            return "Local speech model is missing. Reinstall Hey Mac."
         }
         return "\(title) isn't downloaded. Download it in Settings → Local speech models."
     }

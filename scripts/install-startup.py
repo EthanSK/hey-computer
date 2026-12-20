@@ -23,16 +23,25 @@ def configuration(executable, logs):
     }
 
 
+def installed_executable(applications: Path) -> Path:
+    # Sparkle can retain the filename from an earlier installation.
+    paths = [applications / name / "Contents/MacOS/HelloChat"
+             for name in ("Hey Mac.app", "Hey Computer.app", "HelloChat.app")]
+    found = [path for path in paths if path.is_file()]
+    if len(found) > 1:
+        raise SystemExit("Keep one copy of Hey Mac in Applications.")
+    return found[0] if found else paths[0]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--installed-plist", action="store_true")
     args = parser.parse_args()
-    executable = Path("/Applications/Hey Computer.app/Contents/MacOS/HelloChat")
-    previous = Path("/Applications/HelloChat.app/Contents/MacOS/HelloChat")
-    if previous.exists():
-        if executable.exists() and not previous.samefile(executable):
-            raise SystemExit("Two copies of Hey Computer are installed. Keep one in Applications.")
-        executable = previous
+    executable = installed_executable(Path("/Applications"))
+    if args.installed_plist:
+        print(executable.parents[1] / "Info.plist")
+        return
     logs = Path.home() / "Library/Logs/HelloChat"
     payload = plistlib.dumps(configuration(executable, logs))
     if args.dry_run:
@@ -40,7 +49,7 @@ def main():
         return
     # Validate all paths and configurations before changing either startup job.
     if not executable.is_file():
-        raise SystemExit("Installed Hey Computer executable is missing")
+        raise SystemExit("Installed Hey Mac executable is missing")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(executable.parents[2])], check=True)
     agents = Path.home() / "Library/LaunchAgents"
     target = agents / "com.ethansk.hello-chat.plist"
@@ -52,7 +61,7 @@ def main():
     if loaded.returncode != 0:
         running = subprocess.run(["pgrep", "-fx", str(executable)], capture_output=True)
         if running.returncode == 0:
-            raise SystemExit("Hey Computer is already running outside launchd; finish the safe update before registering startup")
+            raise SystemExit("Hey Mac is already running outside launchd; finish the safe update before registering startup")
     # Previously com.ethansk.hey-chat. Preserve its plist; never quit an app here.
     legacy = agents / "com.ethansk.hey-chat.plist"
     if legacy.exists():
@@ -61,7 +70,7 @@ def main():
         if old.get("Label") != "com.ethansk.hey-chat" or old.get("ProgramArguments") != [expected]:
             raise SystemExit("Legacy startup configuration differs; inspect before replacing")
         if subprocess.run(["pgrep", "-fx", expected], capture_output=True).returncode == 0:
-            raise SystemExit("Quit Hey Chat before installing Hey Computer startup")
+            raise SystemExit("Quit Hey Chat before installing Hey Mac startup")
     registrar = Path("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister")
     subprocess.run([str(registrar), "-f", str(executable.parents[2])], check=True)
     if legacy.exists():

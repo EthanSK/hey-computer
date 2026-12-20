@@ -360,7 +360,7 @@ import CoreAudio
         guard !Diagnostics.hasControlFixtureEnvironment else { throw CancellationError() }
 #endif
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
-            throw BridgeError.message("Allow Microphone for Hey Computer in System Settings.")
+            throw BridgeError.message("Allow Microphone for Hey Mac in System Settings.")
         }
     }
     func start(recording: URL? = nil, channels: Int = 20, recoverBeforeAudio: Bool = false, recordedModelDirectory: URL? = nil) async throws {

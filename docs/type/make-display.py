@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the Hey Computer website typeface from the app icon and original outlines.
+"""Draw the Hey Mac website typeface from the app icon and original outlines.
 
 Run python3 docs/type/make-display.py at the repo root before preparing the
 website, or use --check to compare the saved font with its design. The website
@@ -207,7 +207,7 @@ def design():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--out", type=Path, default=Path("docs/hey-computer.otf"))
+    parser.add_argument("--out", type=Path, default=Path("docs/hey-mac.otf"))
     args = parser.parse_args()
     data = design()
     if args.check:

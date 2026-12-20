@@ -98,7 +98,7 @@ class ExtensionTests(unittest.TestCase):
                         for tag, a in tags.tags if tag == "meta" and "content" in a}
                 self.assertEqual(meta["og:url"], SITE + slug + ".html")
                 self.assertEqual(meta["twitter:card"], "summary_large_image")
-                self.assertEqual(meta["og:title"], feature[0] + " · Hey Computer")
+                self.assertEqual(meta["og:title"], feature[0] + " · Hey Mac")
                 self.assertEqual(meta["og:description"], feature[2])
                 self.assertTrue(meta["og:image"].startswith(SITE + "og.png?v="))
                 for key in ("title", "description", "image"):

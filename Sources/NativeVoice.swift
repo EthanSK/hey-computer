@@ -253,7 +253,7 @@ import Foundation
             try checkStartAllowed()
         }
         guard state.accessibilityAllowed else {
-            throw BridgeError.message("Allow Accessibility for Hey Computer in System Settings.")
+            throw BridgeError.message("Allow Accessibility for Hey Mac in System Settings.")
         }
         guard state.pid != nil || state.applicationAbsent else {
             throw BridgeError.message("Couldn't identify the active Codex window.")
@@ -337,7 +337,7 @@ import Foundation
             throw BridgeError.message("Couldn't identify the active Codex window.")
         }
         guard state.accessibilityAllowed else {
-            throw BridgeError.message("Allow Accessibility for Hey Computer in System Settings.")
+            throw BridgeError.message("Allow Accessibility for Hey Mac in System Settings.")
         }
         if confirmOpening(state, context: opening, startedAt: starting) { return state.microphone }
         // Ethan's "Codex is using the microphone" false block: process audio
@@ -370,7 +370,7 @@ import Foundation
             guard activated.pid == pid else { throw BridgeError.message("Codex closed while opening Voice.") }
             if transport.savedCallStatus != nil, activated.savedVoiceActive == nil { throw SpokenCallReplaced() }
             guard activated.accessibilityAllowed else {
-                throw BridgeError.message("Allow Accessibility for Hey Computer in System Settings.")
+                throw BridgeError.message("Allow Accessibility for Hey Mac in System Settings.")
             }
             if confirmOpening(activated, context: opening, startedAt: starting) { return activated.microphone }
             if waitForApplication, !activated.applicationReady || !activated.applicationHasWindow || activated.applicationLaunching {
@@ -1135,7 +1135,7 @@ import Foundation
             return try await end(explicit: true, request: request)
         }
         let state = await snapshot()
-        guard state.accessibilityAllowed else { throw BridgeError.message("Allow Accessibility for Hey Computer in System Settings.") }
+        guard state.accessibilityAllowed else { throw BridgeError.message("Allow Accessibility for Hey Mac in System Settings.") }
         if state.microphone != nil || state.endControlAvailable { connected = true }
         guard connected || pendingUntil != nil else {
             guard !state.inputRunning else { throw BridgeError.message("Couldn't confirm Codex Voice. Finish dictation or check Voice in Codex.") }
@@ -1487,7 +1487,7 @@ struct VoiceChatAudioOutcome: Equatable {
         case .noCall: parts.append(BridgeError.unidentifiedVoiceCall.localizedDescription)
         case .callChanged: parts.append(ChatAudioRefusal.callChanged.localizedDescription)
         case .controlChanged: parts.append(ChatAudioRefusal.stateChanged.localizedDescription)
-        case .tooNew: parts.append("That Voice call started after you spoke, so Hey Computer left it as it is.")
+        case .tooNew: parts.append("That Voice call started after you spoke, so Hey Mac left it as it is.")
         case .input: parts.append(ChatAudioRefusal.input.localizedDescription)
         case .keyFailed: parts.append(message ?? "Couldn’t send the Voice shortcut.")
         case .cancelled, .unreadable, nil: break
@@ -1502,10 +1502,10 @@ struct VoiceChatAudioOutcome: Equatable {
                 parts.append(phase == .confirmed ? "The \(name) is now \(targetMuted ? "muted" : "on")."
                     : "The \(name) was \(targetMuted ? "muted" : "on") when last checked.")
             case .unreadable: parts.append("Couldn’t read the \(name) control.")
-            case .changedExternally: parts.append("The \(name) changed in Codex, so Hey Computer left it as it is.")
+            case .changedExternally: parts.append("The \(name) changed in Codex, so Hey Mac left it as it is.")
             case .unconfirmed: parts.append(phase == .sent ? "Sent the \(name) shortcut. Its effect is unverified."
                     : "Sent the \(name) shortcut. Couldn’t confirm the change in Codex.")
-            case .earlierUnconfirmed: parts.append("An earlier \(name) change is still unconfirmed, so Hey Computer didn’t send another.")
+            case .earlierUnconfirmed: parts.append("An earlier \(name) change is still unconfirmed, so Hey Mac didn’t send another.")
             case .notSent, nil: break
             }
         }
@@ -1523,8 +1523,8 @@ enum ChatAudioRefusal: LocalizedError {
         case .expired: return "The request expired."
         case .desktop: return "The Mac desktop wasn’t available."
         case .input: return "A key press or click interrupted the command."
-        case .callChanged: return "The Voice call changed, so Hey Computer stopped."
-        case .stateChanged: return "The Voice controls changed, so Hey Computer stopped."
+        case .callChanged: return "The Voice call changed, so Hey Mac stopped."
+        case .stateChanged: return "The Voice controls changed, so Hey Mac stopped."
         }
     }
 }

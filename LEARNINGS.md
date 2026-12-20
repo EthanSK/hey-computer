@@ -1,4 +1,4 @@
-# Hey Computer engineering notes
+# Hey Mac engineering notes
 
 ## 20 December 2026 — Check the actual release failure before pushing
 

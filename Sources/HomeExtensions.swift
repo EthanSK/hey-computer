@@ -350,7 +350,7 @@ struct VideoSpeechSetting: View {
                 .accessibilityIdentifier("pauseVideoDuringVoice")
                 .help(disabled ? "Turn on a video command first." : "Pause a Chrome video when the command microphone picks up nearby speech.")
             Text(disabled ? "Turn on a video command in Agent Flow Bridge to use this." :
-                 "Uses the command microphone while Hey Computer is listening. No Voice call is needed.")
+                 "Uses the command microphone while Hey Mac is listening. No Voice call is needed.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Pause video while Codex speaks", isOn: $model.pauseVideoDuringCodexReplies)
                 .toggleStyle(.checkbox)
@@ -517,9 +517,9 @@ private struct CommandLightRow: View {
                 Toggle("Command flash", isOn: $model.commandLightPulse)
                     .toggleStyle(.switch).labelsHidden()
                     .accessibilityIdentifier("commandLightPulse")
-                    .help("Flash the command’s colour on your lights when Hey Computer starts the command.")
+                    .help("Flash the command’s colour on your lights when Hey Mac starts the command.")
             }
-            Text("When Hey Computer starts a command, Lights Action briefly shows its colour on available lights that are on. Check Last command for the result.")
+            Text("When Hey Mac starts a command, Lights Action briefly shows its colour on available lights that are on. Check Last command for the result.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if model.commandLightPulse, let detail = bridge.commandFlashDetail {
                 Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -656,7 +656,7 @@ struct MusicLightingRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 let summary = light.active != nil && bridge.instance != nil
-                    ? "Turn off Hey Computer’s mic effect first. Then you can use both switches together."
+                    ? "Turn off Hey Mac’s mic effect first. Then you can use both switches together."
                     : bridge.explanation("music")
                 ExtensionLabel(symbol: "music.note.house", title: "Music lights", detail: "Lights Action app · " + summary)
                 if bridge.loading("music") { ProgressView().controlSize(.small).accessibilityLabel("Updating music lights") }
@@ -711,7 +711,7 @@ struct MusicLightingRow: View {
         .task {
             guard Bundle.main.bundleIdentifier == "com.ethansk.HeyChat" else { return }
             while !Task.isCancelled {
-                if NSApp.windows.contains(where: { $0.occlusionState.contains(.visible) && $0.title.hasPrefix("Hey Computer") }) {
+                if NSApp.windows.contains(where: { $0.occlusionState.contains(.visible) && $0.title.hasPrefix("Hey Mac") }) {
                     await light.checkCompanion()
                 }
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }

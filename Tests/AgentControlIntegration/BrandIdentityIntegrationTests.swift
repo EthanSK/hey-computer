@@ -21,7 +21,7 @@ import XCTest
                 window.titlebarAppearsTransparent = true
                 window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
                 // Use a full version label even when the XCTest host has a shorter version.
-                let title = settings ? AppVersion.settingsTitle : "Hey Computer · 1.11.109 (build 1390)"
+                let title = settings ? AppVersion.settingsTitle : "Hey Mac · 1.11.109 (build 1390)"
                 let root = Color.clear.modifier(HChatHeaderBar(title: title, settings: settings ? nil : {}))
                     .ignoresSafeArea(.container, edges: .top)
                 let host = NSHostingView(rootView: root)
@@ -65,7 +65,7 @@ import XCTest
                         XCTAssertTrue(hit(rect) === button)
                         XCTAssertLessThan(rect.maxX, 78)
                     }
-                    if let folder = ProcessInfo.processInfo.environment["HEY_COMPUTER_HEADER_RENDERS"] {
+                    if let folder = ProcessInfo.processInfo.environment["HEY_MAC_HEADER_RENDERS"] {
                         let rect = NSRect(x: 0, y: frame.isFlipped ? 0 : frame.bounds.height - 44,
                                           width: width, height: 44)
                         let bitmap = try XCTUnwrap(frame.bitmapImageRepForCachingDisplay(in: rect))
@@ -117,7 +117,7 @@ import XCTest
         defer { XCTAssertFalse(model.enabled) }
         // Screens shared outside this Mac must never show the user's actual microphone.
         let example = MicrophoneInput(id: 1, uid: "sample", name: "Studio Mic")
-        let suite = "HeyComputer.Tour." + UUID().uuidString
+        let suite = "HeyMac.Tour." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let sampleInputs = MicrophoneInputs(defaults: defaults, hardware: .init(devices: { [example] }, systemDefault: { example.id }))
@@ -296,7 +296,7 @@ import XCTest
             }.hchatForm()
             try await render(transcription, "speech", 474, 260)
             try await render(VStack(spacing: 0) {
-                HChatWindowHeader(title: "Hey Computer", settings: { XCTFail("Display only") })
+                HChatWindowHeader(title: "Hey Mac", settings: { XCTFail("Display only") })
                 transcription
             }, "overview", 474, 380)
             try await render(Form { MacCommands(model: model) }.hchatForm(),

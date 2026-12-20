@@ -142,7 +142,7 @@ extension HAgentControl {
             if let reason = model.speechModels.status(selected).unavailableReason { throw HControlFailure.unavailable(reason) }
             // Agents choose among usable models. A download starts only from the user's own request in H Chat.
             guard model.requestSpeechModel(selected) != .needsDownload else {
-                throw HControlFailure.unavailable("\(selected.title) isn't downloaded. Download it in Hey Computer Settings first.")
+                throw HControlFailure.unavailable("\(selected.title) isn't downloaded. Download it in Hey Mac Settings first.")
             }
         }
         write("settings.microphone", ["uid": .text]) { [model] request in

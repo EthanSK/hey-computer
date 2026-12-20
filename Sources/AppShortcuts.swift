@@ -9,7 +9,7 @@ enum HChatShortcutAction: String, CaseIterable {
 
 enum HChatShortcutError: LocalizedError {
     case unavailable
-    var errorDescription: String? { "Open Hey Computer, then try again." }
+    var errorDescription: String? { "Open Hey Mac, then try again." }
 }
 
 @MainActor enum HChatShortcutActions {

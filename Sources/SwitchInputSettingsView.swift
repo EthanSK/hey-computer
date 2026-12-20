@@ -254,7 +254,7 @@ struct SwitchInputFallbackEditor: View {
             .padding([.horizontal, .top], 20).padding(.bottom, 4)
             MicrophonePriorityList(entries: fallbacks, devices: inputs.devices, addable: addable,
                                    activeUID: resolved?.fallback == true ? resolved?.input.uid : nil,
-                                   emptyText: "Add microphones in the order Hey Computer should try them.",
+                                   emptyText: "Add microphones in the order Hey Mac should try them.",
                                    identifier: "switchInputFallback",
                                    move: { uid, offset in edit { $0.move(uid: uid, by: offset) } },
                                    remove: { uid in edit { $0.remove(uid: uid) } },

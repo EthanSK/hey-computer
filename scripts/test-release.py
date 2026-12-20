@@ -78,6 +78,44 @@ class AppleSigning(unittest.TestCase):
                 self.assertEqual(sum(c.args[0][2] == "submit" for c in run.call_args_list), 1)
 
 
+class ProductIdentity(unittest.TestCase):
+    def test_launch_targets_one_app_even_after_an_upgrade_keeps_its_old_filename(self):
+        startup = load("startup", "install-startup.py")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            current = startup.installed_executable(root)
+            self.assertEqual(current, root / "Hey Mac.app/Contents/MacOS/HelloChat")
+            for bundle in ("HelloChat.app", "Hey Computer.app", "Hey Mac.app"):
+                target = root / bundle / "Contents/MacOS/HelloChat"
+                target.parent.mkdir(parents=True)
+                target.touch()
+                self.assertEqual(startup.installed_executable(root), target)
+                target.unlink()
+            current.touch()
+            (root / "Hey Computer.app/Contents/MacOS/HelloChat").touch()
+            with self.assertRaisesRegex(SystemExit, "one copy"):
+                startup.installed_executable(root)
+
+    def test_release_and_site_match_the_installed_brand(self):
+        root = Path(__file__).resolve().parents[1]
+        info = plistlib.loads((root / "Info.plist").read_bytes())
+        name = info["CFBundleDisplayName"]
+        self.assertEqual(name, info["CFBundleName"])
+        stem = name.replace(" ", "-")
+        repository = "https://github.com/EthanSK/" + stem.lower()
+        self.assertEqual(info["SUFeedURL"], repository + "/releases/latest/download/appcast.xml")
+        workflow = (root / ".github/workflows/release.yml").read_text()
+        self.assertIn(stem + "-macOS-arm64.zip", workflow)
+        self.assertIn(name + ".app", workflow)
+        self.assertIn(repository + "/releases/download/", (root / "scripts/package-release.sh").read_text())
+        for f in ["README.md", "Resources/AgentGuide.md", "docs/index.html", "docs/site.webmanifest",
+                  "scripts/walkthrough/Draw.swift", ".github/workflows/release.yml"]:
+            text = (root / f).read_text()
+            self.assertIn(name, text, f)
+            self.assertNotRegex(text, r"(?i)hey(?:[- ]|%20)computer", f)
+        self.assertIn(repository + "/releases/latest", (root / "docs/index.html").read_text())
+
+
 class Releases(unittest.TestCase):
     def published_download_commands(self) -> list[list[str]]:
         # Exercise both real workflow curl invocations; never a separate download helper. — GPT-6.1 Sol
@@ -192,13 +230,13 @@ class Releases(unittest.TestCase):
             self.assertEqual(versions.verify_local_release_source(peer, installed), git(peer, 'rev-parse', 'HEAD'))
 
             installed.write_bytes(plistlib.dumps(dict(info, CFBundleVersion='1134')))
-            with self.assertRaisesRegex(RuntimeError, 'installed Hey Computer build floor'):
+            with self.assertRaisesRegex(RuntimeError, 'installed Hey Mac build floor'):
                 versions.verify_local_release_source(peer, installed)
             installed.write_bytes(plistlib.dumps(info))
             (peer / 'Sources').mkdir()
             dirty = peer / 'Sources/Voice.swift'
             dirty.write_text('// Uncommitted runtime source')
-            with self.assertRaisesRegex(RuntimeError, 'Commit Hey Computer build inputs'):
+            with self.assertRaisesRegex(RuntimeError, 'Commit Hey Mac build inputs'):
                 versions.verify_local_release_source(peer, installed)
             dirty.unlink()
 
@@ -286,7 +324,7 @@ class Releases(unittest.TestCase):
                     versions.main()
                 result = json.loads(output.read_text()); results.append(result)
                 previous = [{'tag_name': result['tag'], 'assets': [{'name': 'release-manifest.json',
-                    'browser_download_url': 'https://github.com/EthanSK/hey-computer/releases/download/' + result['tag'] + '/release-manifest.json'}]}]
+                    'browser_download_url': 'https://github.com/EthanSK/hey-mac/releases/download/' + result['tag'] + '/release-manifest.json'}]}]
             self.assertEqual([result['version'] for result in results], ['1.0.0', '1.0.1'])
             self.assertGreater(results[0]['build'], 72)
             self.assertGreater(results[1]['build'], results[0]['build'])
@@ -318,7 +356,7 @@ class Releases(unittest.TestCase):
             {"tag_name": "archive-before-rename"}]), "1.0.0")
 
     def test_feed_uses_archive_bytes_and_signed_bundle_identity(self):
-        info = {"CFBundleName": "Hey Computer", "CFBundleDisplayName": "HelloChat",
+        info = {"CFBundleName": "Hey Mac", "CFBundleDisplayName": "HelloChat",
                 "CFBundleShortVersionString": "1.0.1", "CFBundleVersion": "1002",
                 "SUPublicEDKey": base64.b64encode(bytes(32)).decode(), "LSMinimumSystemVersion": "15.0"}
         signature = base64.b64encode(bytes(64)).decode()
@@ -326,9 +364,9 @@ class Releases(unittest.TestCase):
             archive = Path(temp) / "app.zip"
             archive.write_bytes(b"signed archive fixture")
             root = ET.fromstring(feeds.create_feed(info, archive, signature,
-                "https://github.com/EthanSK/hey-computer/releases/download/v1.0.1/Hey-Computer-macOS-arm64.zip"))
-            self.assertEqual(root.findtext("channel/title"), "Hey Computer updates")
-            self.assertEqual(root.findtext("channel/item/title"), "Hey Computer 1.0.1")
+                "https://github.com/EthanSK/hey-mac/releases/download/v1.0.1/Hey-Mac-macOS-arm64.zip"))
+            self.assertEqual(root.findtext("channel/title"), "Hey Mac updates")
+            self.assertEqual(root.findtext("channel/item/title"), "Hey Mac 1.0.1")
             enclosure = root.find("channel/item/enclosure")
             self.assertEqual(enclosure.attrib["length"], str(archive.stat().st_size))
             self.assertEqual(enclosure.attrib["{" + feeds.SPARKLE + "}version"], "1002")

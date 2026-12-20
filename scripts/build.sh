@@ -4,9 +4,11 @@ set -euo pipefail
 cd "${0:A:h:h}"
 build_dir="${HELLOCHAT_BUILD_DIR:-$PWD/.build.noindex}"
 export HELLOCHAT_BUILD_DIR="$build_dir"
-app="$build_dir/Hey Computer.app"
-installed_plist="/Applications/Hey Computer.app/Contents/Info.plist"
-[[ -f "$installed_plist" ]] || installed_plist=/Applications/HelloChat.app/Contents/Info.plist
+product=$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' Info.plist)
+[[ -n "$product" && "$product" != */* ]]
+app="$build_dir/$product.app"
+# Use the same installed app choice as startup, including retained upgrade filenames.
+installed_plist="$(python3 -B scripts/install-startup.py --installed-plist)"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$build_dir/HelloChat.iconset"
 # A native file lock serializes local signed builds and releases itself after a crash.
 # CI already owns its release lock and allocation. — GPT-6.1 Sol
@@ -156,9 +158,9 @@ else
 fi
 codesign --verify --deep --strict "$app"
 if $local_release; then
-  [[ "$(git rev-parse HEAD)" == "$source_commit" ]] || { echo 'Hey Computer source changed during compilation. Rebuild before installing.' >&2; exit 1; }
+  [[ "$(git rev-parse HEAD)" == "$source_commit" ]] || { echo 'Hey Mac source changed during compilation. Rebuild before installing.' >&2; exit 1; }
   [[ -z "$(git status --porcelain --untracked-files=normal -- LICENSE LICENSING.md Info.plist Package.swift Package.resolved Sources Resources scripts)" ]] ||
-    { echo 'Hey Computer build inputs changed during compilation. Rebuild before installing.' >&2; exit 1; }
+    { echo 'Hey Mac build inputs changed during compilation. Rebuild before installing.' >&2; exit 1; }
   python3 - Info.plist "$build_dir/SourceInfo.plist" "$app/Contents/Info.plist" <<'PY'
 from pathlib import Path
 import runpy, sys

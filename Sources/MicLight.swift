@@ -679,7 +679,7 @@ struct MicLightHelper {
                 // Opening the companion isn't permission to hand a running local
                 // effect to it. In particular, refuse a room move before restore.
                 if target != .off && bridge?.instance != nil {
-                    status = "Turn off Hey Computer’s mic effect before moving to the Lights Action app."
+                    status = "Turn off Hey Mac’s mic effect before moving to the Lights Action app."
                     return false
                 }
                 status = "Restoring the lights…"

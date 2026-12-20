@@ -253,7 +253,7 @@ struct DesktopCommandResult: Equatable {
             return DesktopCommandResult(message: "Sent \(direction.title) to \(target)", diagnostic: "sent")
         case .failure(.desktopUnavailable(let state)): return DesktopCommandResult(message: state.message, diagnostic: "session-\(state.rawValue)")
         case .failure(.accessibilityPermissionMissing):
-            return DesktopCommandResult(message: "Allow Accessibility for Hey Computer, then try again.", diagnostic: "accessibility")
+            return DesktopCommandResult(message: "Allow Accessibility for Hey Mac, then try again.", diagnostic: "accessibility")
         case .failure(.targetChanged): return DesktopCommandResult(message: "Couldn't send \(direction.title).", diagnostic: "target-changed")
         case .failure(.eventCreationFailed): return DesktopCommandResult(message: "Couldn't send \(direction.title).", diagnostic: "event-failed")
         }
@@ -268,7 +268,7 @@ struct DesktopCommandResult: Equatable {
         case .failure(.desktopUnavailable(let state)):
             return DesktopCommandResult(message: state.message, diagnostic: "session-\(state.rawValue)")
         case .failure(.accessibilityPermissionMissing):
-            return DesktopCommandResult(message: "Allow Accessibility for Hey Computer, then try again.", diagnostic: "accessibility")
+            return DesktopCommandResult(message: "Allow Accessibility for Hey Mac, then try again.", diagnostic: "accessibility")
         case .failure(.eventCreationFailed):
             return DesktopCommandResult(message: "Couldn't send \(key).", diagnostic: "event-failed")
         }

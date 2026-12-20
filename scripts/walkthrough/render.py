@@ -73,5 +73,5 @@ draw(['poster'],['-frames:v','1','-q:v','2',str(out/'walkthrough.jpg')])
 print(f'{len(tour)} chapters, {pos} frames, {pos/fps:.2f} seconds',flush=True)
 if '--preview' not in sys.argv:
     draw([],['-i',str(scratch/'voice.m4a'),'-map','0:v','-map','1:a','-c:v','libx264','-crf','18','-preset','veryfast',
-             '-threads','4','-pix_fmt','yuv420p','-c:a','copy','-movflags','+faststart','-metadata','title=Hey Computer',
+             '-threads','4','-pix_fmt','yuv420p','-c:a','copy','-movflags','+faststart','-metadata','title=Hey Mac',
              str(out/'walkthrough.mp4')])

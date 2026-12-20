@@ -533,7 +533,7 @@ import Foundation
             precondition(check(path) == .init(problem: nil, warning: nil, interpreter: interpreter), path)
         }
         precondition(check("/bin/sh") == .init(problem: nil, warning: nil, interpreter: nil), "A Mac program runs directly")
-        precondition(check(envTool).warning?.contains("Hey Computer’s PATH doesn’t include hchat-fixture-tool") == true, "Finder-launched PATH lacks the tool")
+        precondition(check(envTool).warning?.contains("Hey Mac’s PATH doesn’t include hchat-fixture-tool") == true, "Finder-launched PATH lacks the tool")
         precondition(check(envTool, searchPath: guiPath + ":" + tools.path).warning == nil, "The same PATH lookup succeeds when H Chat's PATH has it")
         precondition(check(missingInterpreter).warning?.contains("/no/such/interpreter") == true)
         precondition(check(spacedInterpreter).warning?.contains("can’t use a path with spaces") == true, "#! splits at the first space")

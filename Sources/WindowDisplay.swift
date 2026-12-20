@@ -25,7 +25,7 @@ struct WindowDisplaySettings: View {
     @State private var screens = NSScreen.screens
 
     var body: some View {
-        Picker("Open Hey Computer windows on", selection: $preferred) {
+        Picker("Open Hey Mac windows on", selection: $preferred) {
             Text("Default display").tag("")
             ForEach(screens, id: \.self) { screen in
                 Text(screen.localizedName).tag(WindowDisplay.identifier(screen))
@@ -36,7 +36,7 @@ struct WindowDisplaySettings: View {
         }
         .accessibilityIdentifier("preferredDisplay")
         .help("Display where Home and Settings open.")
-        Text("Home and Settings open on this display. If it’s disconnected, Hey Computer uses an available display.")
+        Text("Home and Settings open on this display. If it’s disconnected, Hey Mac uses an available display.")
             .foregroundStyle(.secondary)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
                 screens = NSScreen.screens

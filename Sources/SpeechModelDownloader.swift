@@ -40,14 +40,14 @@ enum SpeechModelDownloadError: Error, Equatable, LocalizedError {
         case .unreachable: return "Couldn't reach Hugging Face. Check your connection, then try again."
         case .interrupted: return "The download kept being interrupted. Try again."
         case .damaged: return "The downloaded files didn't match their pinned checksums, so they weren't used. Try again."
-        case .incompatible: return "Hugging Face sent a file this version of Hey Computer doesn't expect, so it wasn't used."
-        case .serverBusy: return "Hugging Face asked Hey Computer to wait. Try again later."
+        case .incompatible: return "Hugging Face sent a file this version of Hey Mac doesn't expect, so it wasn't used."
+        case .serverBusy: return "Hugging Face asked Hey Mac to wait. Try again later."
         case .unavailable(let status): return "Hugging Face didn't provide a pinned file (HTTP \(status)). Try again later."
         case .notEnoughSpace(let needed, _):
             guard let needed else { return "There isn't enough disk space for this model." }
             return "There isn't enough disk space. This model needs about \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)) free."
         case .storage(let detail): return "Couldn't save the model. \(detail)"
-        case .catalog: return "This build of Hey Computer doesn't include download details for this model."
+        case .catalog: return "This build of Hey Mac doesn't include download details for this model."
         }
     }
 }

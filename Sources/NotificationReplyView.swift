@@ -9,7 +9,7 @@ extension NotificationReplyCoordinator.Readiness {
         case .disabled: return "Off"
         case .undocked: return "Waiting for dock"
         case .listeningOff: return "Turn on Listening on Home."
-        case .listenerUnavailable: return "Waiting for Hey Computer listening."
+        case .listenerUnavailable: return "Waiting for Hey Mac listening."
         case .voiceActive: return "Available after Codex Voice ends."
         case .voiceUnknown: return "Checking Codex Voice…"
         case .desktopUnavailable: return "Available on your unlocked desktop."
@@ -908,7 +908,7 @@ struct NotificationReplyHUDContent: View {
             if !presentation.replyAccepted, let readiness = NotificationReplyCoordinator.Readiness(rawValue: reason) {
                 switch readiness {
                 case .disabled: return "Notification Replies are off."
-                case .listenerUnavailable: return "Hey Computer listening isn't ready."
+                case .listenerUnavailable: return "Hey Mac listening isn't ready."
                 case .voiceUnknown: return "Couldn't read Codex Voice status."
                 default: return readiness.message
                 }
@@ -933,7 +933,7 @@ struct NotificationReplyHUDContent: View {
             case .disabled: return "Notification Replies were turned off."
             case .undocked: return readiness.message
             case .listeningOff: return "Listening was turned off."
-            case .listenerUnavailable: return "Hey Computer listening isn't available."
+            case .listenerUnavailable: return "Hey Mac listening isn't available."
             case .voiceActive: return "Codex Voice took priority."
             case .voiceUnknown: return "Couldn't read Codex Voice status."
             case .desktopUnavailable: return "Your desktop became unavailable."
@@ -954,7 +954,7 @@ struct NotificationReplyHUDContent: View {
         case "recognition-stalled": return "Speech recognition stopped responding."
         case "recognition-failed": return "Speech recognition failed."
         case "recognition-finalization-failed": return "Speech recognition couldn't finish your words."
-        case "listening-stopped": return "Hey Computer stopped listening."
+        case "listening-stopped": return "Hey Mac stopped listening."
         case "recognition-timing-unavailable": return "Speech recognition didn't return word timing."
         case "finalized-recognition-changed": return "Speech recognition changed words it had confirmed."
         case "reply-prefix-revised": return "Reply detection changed."
@@ -978,7 +978,7 @@ struct NotificationReplyHUDContent: View {
         case "audio-start-stale", "audio-end-stale": return "Notification timing couldn't be verified."
         case "fallback-request-expired": return "The notification request expired."
         case "settings-changed": return "Reply settings changed."
-        case "app-closing": return "Hey Computer is closing."
+        case "app-closing": return "Hey Mac is closing."
         case "origin-unavailable": return "Couldn't verify the original chat."
         case "origin-watch-unavailable": return "Couldn't watch the original chat."
         case "relay-start-unconfirmed": return "Couldn't start sending."

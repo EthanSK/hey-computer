@@ -1,5 +1,5 @@
-Home	A few words are enough.	Imagine you’re watching a tutorial with both hands full. Say, “Rewind video twenty seconds.” Hey Computer lets you do that, switch apps, and start a conversation, all by voice.
-Setup	Choose your microphone.	Open Hey Computer from the menu bar. Allow microphone access, choose your command microphone, and turn on listening. The meter shows what the microphone picks up.
+Home	A few words are enough.	Imagine you’re watching a tutorial with both hands full. Say, “Rewind video twenty seconds.”
+Setup	Choose your microphone.	Allow microphone access, choose your command microphone, and turn on listening. The meter shows what the microphone picks up.
 Recognition	Recognition runs locally.	Choose a local speech model. Nemotron English comes with the app. Download another model if you need it, or use Apple Speech where it’s available.
 Feedback	See what happened.	Live transcription shows what the app heard. Check Last command to see what actually ran. Sent means the request went out. Confirmed means the app could check the result.
 Commands	Make the words yours.	Open the gear beside a command to change its phrase, spellings, sound or colour. You can allow plurals and repeats, or add words that should block a match.

@@ -108,7 +108,7 @@ struct CustomCommandsSection: View {
             } else {
                 // An unreadable file is never rewritten. Adding stays unavailable until it loads again.
                 problem(model.customScriptStatus)
-                Text("Custom commands are off until CustomPhrases.json is fixed. Hey Computer doesn’t change the file.")
+                Text("Custom commands are off until CustomPhrases.json is fixed. Hey Mac doesn’t change the file.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Open CustomPhrases.json", systemImage: "doc.text") { model.openCustomScriptPhrases() }
@@ -470,7 +470,7 @@ struct CustomCommandEditor: View {
                 TextField("Script", text: $draft.executable, prompt: Text("/full/path/to/script"))
                     .labelsHidden().textFieldStyle(.roundedBorder).font(.body.monospaced())
                     .accessibilityIdentifier("customCommandScript")
-                    .help("Full path to the script Hey Computer runs.")
+                    .help("Full path to the script Hey Mac runs.")
                 Button("Choose…", systemImage: "doc") { importTarget = .script; importing = true }
                     .accessibilityIdentifier("customCommandChooseScript")
                     .help("Choose the script file.")
@@ -493,7 +493,7 @@ struct CustomCommandEditor: View {
                 Text(searchPath.split(separator: ":").joined(separator: "\n"))
                     .font(.caption.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
-            .help("Show the folders Hey Computer searches for tools. Your shell profile isn’t loaded.")
+            .help("Show the folders Hey Mac searches for tools. Your shell profile isn’t loaded.")
         }
     }
 

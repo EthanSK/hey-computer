@@ -181,8 +181,8 @@ final class HChatMCP: @unchecked Sendable {
 
     private static let capabilities: [String: Any] = ["tools": ["listChanged": false], "resources": ["listChanged": false, "subscribe": false]]
     private var serverInfo: [String: Any] {
-        ["name": "hchat", "title": "Hey Computer", "version": environment.version,
-         "description": "Controls the Hey Computer app running on this Mac through its Agent Control protocol."]
+        ["name": "hchat", "title": "Hey Mac", "version": environment.version,
+         "description": "Controls the Hey Mac app running on this Mac through its Agent Control protocol."]
     }
     private var instructions: String {
         let control = HChatAgentGuide.instructions(environment.guide())
@@ -197,15 +197,15 @@ final class HChatMCP: @unchecked Sendable {
         var result = [guideResource]
         if let project = environment.projectInstructions() {
             result.append(["uri": Self.projectInstructionsURI, "name": "hchat-project-agents",
-                "title": "Hey Computer project instructions", "description": "The full public repository AGENTS.md, bundled unchanged for source maintenance context.",
+                "title": "Hey Mac project instructions", "description": "The full public repository AGENTS.md, bundled unchanged for source maintenance context.",
                 "mimeType": "text/markdown", "size": project.utf8.count,
                 "annotations": ["audience": ["assistant"], "priority": 1.0]])
         }
         return result
     }
     private var guideResource: [String: Any] {
-        var resource: [String: Any] = ["uri": Self.guideURI, "name": "hchat-agent-guide", "title": "Hey Computer agent guide",
-            "description": "What Hey Computer does, how to use its tools, receipts, settings revisions and safe naming.",
+        var resource: [String: Any] = ["uri": Self.guideURI, "name": "hchat-agent-guide", "title": "Hey Mac agent guide",
+            "description": "What Hey Mac does, how to use its tools, receipts, settings revisions and safe naming.",
             "mimeType": "text/markdown", "annotations": ["audience": ["assistant"], "priority": 1.0]]
         if let text = environment.guide() { resource["size"] = HChatAgentGuide.fullText(text).utf8.count }
         return resource
@@ -228,22 +228,22 @@ final class HChatMCP: @unchecked Sendable {
                               "description": "Exactly the fields in that operation's argument schema. Omit or use {} when it has none."]] as [String: Any]]
         }
         return [
-            tool("hchat_capabilities", "Hey Computer capabilities",
-                 "List Hey Computer's live operations on this Mac: each one's kind (read, action or settings), exact argument JSON Schema, and current availability with a reason. Call this first; names, enums and ranges come from the installed app.",
+            tool("hchat_capabilities", "Hey Mac capabilities",
+                 "List Hey Mac's live operations on this Mac: each one's kind (read, action or settings), exact argument JSON Schema, and current availability with a reason. Call this first; names, enums and ranges come from the installed app.",
                  none, readOnly: true),
-            tool("hchat_read", "Read from Hey Computer",
-                 "Run one read operation, such as status, settings.read, devices, voice.identity, desktop.apps, output.volume.read, history.commands or archive.read. Reads change nothing. Returns Hey Computer's receipt.",
+            tool("hchat_read", "Read from Hey Mac",
+                 "Run one read operation, such as status, settings.read, devices, voice.identity, desktop.apps, output.volume.read, history.commands or archive.read. Reads change nothing. Returns Hey Mac's receipt.",
                  operation("read"), readOnly: true),
-            tool("hchat_run", "Run a Hey Computer action or setting",
+            tool("hchat_run", "Run a Hey Mac action or setting",
                  "Run one action or settings operation once, such as shortcut.start, listening.set, video.control, desktop.open, output.switch, input.selectConfigured, or a settings.* edit with the current revision from settings.read. Each call is a new request. If its receipt is accepted or unknown, check it with hchat_result instead of calling again.",
                  operation("action or settings"), readOnly: false),
-            tool("hchat_result", "Check a Hey Computer receipt",
-                 "Look up the receipt of an earlier hchat_read or hchat_run request by its request.id. This only reads Hey Computer's private mailbox on this Mac; it never sends, repeats or retries a request. Receipts are kept for about five minutes.",
+            tool("hchat_result", "Check a Hey Mac receipt",
+                 "Look up the receipt of an earlier hchat_read or hchat_run request by its request.id. This only reads Hey Mac's private mailbox on this Mac; it never sends, repeats or retries a request. Receipts are kept for about five minutes.",
                  ["type": "object", "additionalProperties": false, "required": ["id"],
                   "properties": ["id": ["type": "string", "format": "uuid", "description": "request.id from the earlier result."]]],
                  readOnly: true),
-            tool("hchat_guide", "Hey Computer agent guide",
-                 "Return Hey Computer's full agent guide: what Hey Computer does, how to use these tools safely, receipts, settings revisions and naming. The same text is the \(guideURI) resource.",
+            tool("hchat_guide", "Hey Mac agent guide",
+                 "Return Hey Mac's full agent guide: what Hey Mac does, how to use these tools safely, receipts, settings revisions and naming. The same text is the \(guideURI) resource.",
                  none, readOnly: true),
         ]
     }()
@@ -265,7 +265,7 @@ final class HChatMCP: @unchecked Sendable {
             case .success(let catalogue):
                 var visible = catalogue
                 visible["operations"] = (catalogue["operations"] as? [String: Any] ?? [:]).filter { Self.exposed($0.key, $0.value) }
-                outcome = .value(visible, summary: "Hey Computer operations on this Mac.", failed: false)
+                outcome = .value(visible, summary: "Hey Mac operations on this Mac.", failed: false)
             }
         case "hchat_read": outcome = operation(arguments, read: true)
         case "hchat_run": outcome = operation(arguments, read: false)
@@ -273,7 +273,7 @@ final class HChatMCP: @unchecked Sendable {
         case "hchat_guide":
             guard arguments.isEmpty else { outcome = .error("hchat_guide takes no arguments."); break }
             if let text = environment.guide() { outcome = .text(HChatAgentGuide.fullText(text)) }
-            else { outcome = .error("The bundled guide is missing. Reinstall Hey Computer.") }
+            else { outcome = .error("The bundled guide is missing. Reinstall Hey Mac.") }
         default:
             throw ProtocolError(code: -32602, message: "Unknown tool: \(name)")
         }
@@ -325,7 +325,7 @@ final class HChatMCP: @unchecked Sendable {
         }
         let fields = arguments["arguments"] as? [String: Any] ?? [:]
         if name.hasPrefix(Self.reservedPrefix) {
-            return .error("\(name) is reserved for Hey Computer's own notification relay.")
+            return .error("\(name) is reserved for Hey Mac's own notification relay.")
         }
         let operations: [String: Any]
         switch catalogue() {
@@ -333,7 +333,7 @@ final class HChatMCP: @unchecked Sendable {
         case .success(let catalogue): operations = catalogue["operations"] as? [String: Any] ?? [:]
         }
         guard let description = operations[name] as? [String: Any], let kind = description["kind"] as? String, Self.exposed(name, description) else {
-            return .error("Hey Computer on this Mac has no operation named \(name). Call hchat_capabilities for the current list.")
+            return .error("Hey Mac on this Mac has no operation named \(name). Call hchat_capabilities for the current list.")
         }
         if read, kind != "read" { return .error("\(name) is a \(kind) operation. Use hchat_run.") }
         if !read, kind == "read" { return .error("\(name) is a read operation. Use hchat_read.") }
@@ -362,7 +362,7 @@ final class HChatMCP: @unchecked Sendable {
 
     private func receiptOutcome(_ receipt: [String: Any]?, request: Envelope?) -> ToolOutcome {
         guard let receipt, let state = receipt["state"] as? String else {
-            return .error("Hey Computer returned no readable receipt. Check with hchat_result before trying anything again.")
+            return .error("Hey Mac returned no readable receipt. Check with hchat_result before trying anything again.")
         }
         var value: [String: Any] = ["receipt": receipt]
         if let request {
@@ -377,19 +377,19 @@ final class HChatMCP: @unchecked Sendable {
 
     static func next(_ state: String) -> String? {
         switch state {
-        case "sent": return "Hey Computer submitted the native action; its effect is not verified."
-        case "accepted": return "Hey Computer accepted the work and may still be running it. Through this server, checking the same request means hchat_result with request.id; or read status. Do not send it again."
+        case "sent": return "Hey Mac submitted the native action; its effect is not verified."
+        case "accepted": return "Hey Mac accepted the work and may still be running it. Through this server, checking the same request means hchat_result with request.id; or read status. Do not send it again."
         case "unknown": return "The final effect is unknown. Through this server, checking the same request means hchat_result with request.id; or read status. Never retry with a new request: a second toggle can undo the first."
         case "conflict": return "Read the current state first (settings.read for a new revision) and decide again."
         case "invalid": return "Correct the operation or arguments using hchat_capabilities."
-        case "unavailable": return "Hey Computer or this capability isn't available now. If Hey Computer isn't running, ask the user to open it; this server never opens it."
+        case "unavailable": return "Hey Mac or this capability isn't available now. If Hey Mac isn't running, ask the user to open it; this server never opens it."
         default: return nil
         }
     }
 
     private func result(_ arguments: [String: Any]) -> ToolOutcome {
         guard Set(arguments.keys) == ["id"], let raw = arguments["id"] as? String, let id = UUID(uuidString: raw) else {
-            return .error("Supply the request.id UUID from an earlier Hey Computer result.")
+            return .error("Supply the request.id UUID from an earlier Hey Mac result.")
         }
         let key = id.uuidString.lowercased()
         switch environment.lookup(id) {
@@ -403,12 +403,12 @@ final class HChatMCP: @unchecked Sendable {
             return outcome
         case .claimed:
             return .value(["request": ["id": key], "status": "claimed",
-                           "next": "Hey Computer claimed this request and has no final receipt yet. Check again shortly. If Hey Computer stopped, the outcome stays unknown."],
+                           "next": "Hey Mac claimed this request and has no final receipt yet. Check again shortly. If Hey Mac stopped, the outcome stays unknown."],
                           summary: "\(key): claimed, no final receipt yet.", failed: false)
         case .waiting(let expired):
             return .value(["request": ["id": key], "status": expired ? "expired" : "waiting",
-                           "next": expired ? "Hey Computer never claimed it and it has expired, so it will not run." : "Delivered but not claimed yet. Check again shortly."],
-                          summary: expired ? "\(key): expired before Hey Computer claimed it; it will not run." : "\(key): waiting for Hey Computer.", failed: expired)
+                           "next": expired ? "Hey Mac never claimed it and it has expired, so it will not run." : "Delivered but not claimed yet. Check again shortly."],
+                          summary: expired ? "\(key): expired before Hey Mac claimed it; it will not run." : "\(key): waiting for Hey Mac.", failed: expired)
         case .missing:
             return .value(["request": ["id": key], "status": "missing",
                            "next": "No request with this ID is in this Mac's mailbox. It was never sent here or was removed after about five minutes."],
@@ -513,7 +513,7 @@ final class HChatMCP: @unchecked Sendable {
 // the startup instructions; the whole file, without markers, is the full guide. — Claude Opus 5.5
 enum HChatAgentGuide {
     static let start = "<!-- mcp-instructions:start -->", end = "<!-- mcp-instructions:end -->"
-    static let fallback = "Hey Computer's agent guide is missing from this installation. Call hchat_capabilities before any other Hey Computer tool, use hchat_read for reads and hchat_run for actions, and never retry an action with a new request."
+    static let fallback = "Hey Mac's agent guide is missing from this installation. Call hchat_capabilities before any other Hey Mac tool, use hchat_read for reads and hchat_run for actions, and never retry an action with a new request."
     static func bundled(_ bundle: Bundle = .main) -> String? { bundledText("AgentGuide", bundle: bundle) }
     static func bundledProjectInstructions(_ bundle: Bundle = .main) -> String? { bundledText("ProjectAGENTS", bundle: bundle) }
     private static func bundledText(_ name: String, bundle: Bundle) -> String? {

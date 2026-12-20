@@ -384,7 +384,7 @@ struct CustomScriptCheck: Equatable {
             if path.hasPrefix("\"") || path.hasPrefix("'") || path.contains("\\ ") {
                 return problem("Remove the quotes or backslashes. Spaces in a path work as typed.")
             }
-            if !path.hasPrefix("/") { return problem("Use the full path, starting with /. Hey Computer doesn’t search PATH for it.") }
+            if !path.hasPrefix("/") { return problem("Use the full path, starting with /. Hey Mac doesn’t search PATH for it.") }
             // “/usr/bin/say hello” is a program followed by an argument, not one file.
             let programPrefix = path.indices.filter { path[$0] == " " }.contains { space in
                 var folder = ObjCBool(false)
@@ -449,7 +449,7 @@ struct CustomScriptCheck: Equatable {
         if tool.contains("/") { return runnable(tool) ? nil : "Its first line runs \(tool), which isn’t on this Mac." }
         let folders = (searchPath ?? "/usr/bin:/bin").split(separator: ":").map(String.init)
         if folders.contains(where: { runnable(($0 as NSString).appendingPathComponent(tool)) }) { return nil }
-        return "Hey Computer’s PATH doesn’t include \(tool). Use its full path in the first line, such as #!/opt/homebrew/bin/\(tool)."
+        return "Hey Mac’s PATH doesn’t include \(tool). Use its full path in the first line, such as #!/opt/homebrew/bin/\(tool)."
     }
 
     static func folder(_ path: String, files: FileManager = .default) -> String? {

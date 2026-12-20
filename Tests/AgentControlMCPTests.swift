@@ -81,7 +81,7 @@ import Foundation
         // must remain absent from every bundled/public guide. — GPT-6.1 Sol
         check(guide.range(of: #"sk-(?:proj-)?[A-Za-z0-9_-]{20,}"#, options: .regularExpression) == nil,
               "The public guide contains no OpenAI secret credential")
-        check(guide.contains("\"Hey Computer\"") && guide.contains("\"B Chat\""), "The guide teaches the safe conversational names")
+        check(guide.contains("\"Hey Mac\"") && guide.contains("\"B Chat\""), "The guide teaches the safe conversational names")
         check(HChatAgentGuide.instructions(nil) == HChatAgentGuide.fallback && HChatAgentGuide.instructions("no markers") == HChatAgentGuide.fallback,
               "A missing or unmarked guide yields the fallback instructions")
     }
@@ -108,7 +108,7 @@ import Foundation
             "future.session": ["kind": "session", "arguments": ["type": "object"]]]
         func submit(_ request: HControlRequest) throws -> Data {
             submitted.append(request)
-            guard running else { throw HControlFailure.unavailable("Open Hey Computer on this Mac.") }
+            guard running else { throw HControlFailure.unavailable("Open Hey Mac on this Mac.") }
             if throwUnknownFor.contains(request.operation) { throw HControlFailure.unknown("No completion receipt arrived. Reuse this exact request to check for its receipt.") }
             let outcome: HControlOutcome
             switch request.operation {
@@ -118,7 +118,7 @@ import Foundation
             case "settings.read": outcome = .init(.confirmed, ["revision": "r1", "settings": ["plurals": ["speakerOutput": true]]])
             case "settings.commandPlurals":
                 outcome = request.arguments["revision"] as? String == "r1" ? .init(.confirmed) : .init(.conflict, message: "Settings changed. Read settings.read again.")
-            case "shortcut.start": outcome = .init(.accepted, message: "Hey Computer claimed the request. Resubmit the same envelope to retrieve its final receipt.")
+            case "shortcut.start": outcome = .init(.accepted, message: "Hey Mac claimed the request. Resubmit the same envelope to retrieve its final receipt.")
             case "input.selectConfigured": outcome = .init(.unavailable, message: "No microphone for Computer is connected")
             default: outcome = .init(.invalid, message: "Unknown operation.")
             }
@@ -458,7 +458,7 @@ import Foundation
                                                   guide: { guide }, version: "fixture", now: { Date().timeIntervalSince1970 }, newID: { UUID() }))
         _ = offline.respond(to: request(1, "initialize", ["protocolVersion": "2025-11-25"]))
         let refused = await offMain { call(offline, 2, "hchat_read", ["operation": "status"]) }
-        check(receipt(refused)["state"] as? String == "unavailable" && receipt(refused)["message"] as? String == "Open Hey Computer on this Mac.", "A stopped app is unavailable")
+        check(receipt(refused)["state"] as? String == "unavailable" && receipt(refused)["message"] as? String == "Open Hey Mac on this Mac.", "A stopped app is unavailable")
         check(try! FileManager.default.contentsOfDirectory(atPath: stopped.path) == ["owner"], "Nothing is queued for a stopped app")
     }
 

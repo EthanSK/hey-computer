@@ -60,7 +60,7 @@ class ReferenceTests(unittest.TestCase):
         for path in pages:
             page = path.read_text()
             with self.subTest(page=path.name):
-                self.assertEqual(page.count('<a class="brand" href="./">Hey Computer</a>'), 1)
+                self.assertEqual(page.count('<a class="brand" href="./">Hey Mac</a>'), 1)
                 self.assertEqual(page.count("<h1"), 1)
                 self.assertIn('href="' + ("#extensions" if path.name == "index.html" else "./#extensions") + '">Integrations</a>', page)
         home = pages[0].read_text()
@@ -99,7 +99,7 @@ class WebsiteArtworkTests(unittest.TestCase):
         targets = re.findall(r'(?:property="og:image"|name="twitter:image") content="([^"]+)"', page)
         self.assertEqual(len(targets), 2)
         self.assertEqual(targets[0], targets[1])
-        self.assertRegex(targets[0], r'^https://ethansk\.github\.io/hey-computer/og\.png\?v=[0-9a-f]{12}$')
+        self.assertRegex(targets[0], r'^https://ethansk\.github\.io/hey-mac/og\.png\?v=[0-9a-f]{12}$')
         size = struct.unpack(">II", (self.docs / "og.png").read_bytes()[16:24])
         self.assertEqual(size, (1200, 630))
 

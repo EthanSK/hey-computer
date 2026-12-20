@@ -311,7 +311,7 @@ struct VoiceClaritySettingsSection: View {
                         Spacer()
                         Toggle("Improve Codex Voice clarity", isOn: $clarity.enabled).labelsHidden()
                             .accessibilityIdentifier("voiceClarity")
-                            .help("Gently adjust Codex speech frequencies on its current output. Turning this off releases Hey Computer's audio path.")
+                            .help("Gently adjust Codex speech frequencies on its current output. Turning this off releases Hey Mac's audio path.")
                     }
                     Text("Gently lifts speech frequencies in Codex Voice audio. Audio stays on this Mac and is never saved.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -332,7 +332,7 @@ struct VoiceClaritySettingsSection: View {
                 if clarity.enabled, Self.needsSpotifyAccess(clarity.status) {
                     Button("Allow Spotify control", systemImage: "lock.open") { clarity.requestSpotifyAccess() }
                         .accessibilityIdentifier("voiceClarityAllowSpotify")
-                        .help("Ask macOS to let Hey Computer read Spotify playback for the music condition.")
+                        .help("Ask macOS to let Hey Mac read Spotify playback for the music condition.")
                 }
             }
         }
@@ -354,13 +354,13 @@ struct VoiceClaritySettingsSection: View {
         case .outputUnsupported: "This output isn't supported, so Voice audio is unchanged."
         case .waitingForMusic: "Waiting for music or other audio on Voice's output."
         case .spotifyAccessNeeded: "Waiting for other audio. Allow Spotify control to check Spotify playback too."
-        case .otherAudioUnconfirmed: "No other audio detected. If audio is playing, allow Hey Computer in Screen & System Audio Recording."
+        case .otherAudioUnconfirmed: "No other audio detected. If audio is playing, allow Hey Mac in Screen & System Audio Recording."
         case .starting(false): "Starting…"
-        case .starting(true): "Still starting. Allow Hey Computer in System Settings › Privacy & Security › Screen & System Audio Recording."
+        case .starting(true): "Still starting. Allow Hey Mac in System Settings › Privacy & Security › Screen & System Audio Recording."
         case .on(let device): "On · \(device)"
-        case .failed: "Couldn't start, so Voice audio is unchanged. Hey Computer will try again shortly."
+        case .failed: "Couldn't start, so Voice audio is unchanged. Hey Mac will try again shortly."
         case .stopping: "Releasing Voice audio…"
-        case .cleanupPending: "Couldn't confirm Voice audio has returned to normal. Hey Computer will try again."
+        case .cleanupPending: "Couldn't confirm Voice audio has returned to normal. Hey Mac will try again."
         }
     }
 }

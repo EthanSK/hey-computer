@@ -2053,7 +2053,7 @@ import Foundation
                 precondition(outcome.phase == .unconfirmed && outcome.channels[known] == .changed,
                              "A timely verified channel remains an honest partial result when the other channel is unreadable")
                 precondition(outcome.detail?.contains("when last checked.") == true
-                             && outcome.detail?.contains("before Hey Computer could change Voice") == false,
+                             && outcome.detail?.contains("before Hey Mac could change Voice") == false,
                              "A partial result cannot deny its applied change or imply current full confirmation")
                 precondition(outcome.phase != .confirmed && partial.posts == [known], "Unknown state never receives a key")
                 precondition(outcome.posts == [known] && outcome.channels[unknown] != .changed)

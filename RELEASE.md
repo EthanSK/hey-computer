@@ -1,6 +1,6 @@
-# Releasing Hey Computer
+# Releasing Hey Mac
 
-Ethan’s authorized local updates follow the local-first rule in [the Hey Computer project skill](.agents/skills/hello-chat/SKILL.md). Review, build and install a viable locally signed batch promptly; full tests, public notarisation and publication below follow afterward unless a demonstrated local platform requirement prevents it. Preserve the signing identity, permissions, updater trust and safe detach/flush behavior. User-corrected — 2026-11-14.
+Ethan’s authorized local updates follow the local-first rule in [the Hey Mac project skill](.agents/skills/hello-chat/SKILL.md). Review, build and install a viable locally signed batch promptly; full tests, public notarisation and publication below follow afterward unless a demonstrated local platform requirement prevents it. Preserve the signing identity, permissions, updater trust and safe detach/flush behavior. User-corrected — 2026-11-14.
 
 Runtime changes pushed to `main` start the Release workflow on a GitHub-hosted Apple Silicon runner. Website/reference-only changes to the explicitly excluded paths do not ship an unchanged app; Pages still publishes the website. A manual dispatch remains available. Bundled resources, scripts, tests and workflow changes still trigger a release. The job tests, builds, verifies the Developer ID signature and microphone entitlement, notarises and staples the app, and signs the final ZIP for Sparkle. GitHub Actions transfers that package as an artifact, then a GitHub-hosted runner publishes the immutable release and verifies its downloadable bytes. The artifact contains only the signed public package and its release metadata. Signing private keys are provisioned separately as encrypted Actions secrets and never included in that artifact.
 
@@ -32,7 +32,7 @@ A missing secret blocks the release. A successful setup step alone does not qual
 
 ## Version ownership
 
-`Info.plist` owns the source version and build floor. Every local signed release through `zsh scripts/build.sh` automatically advances the patch version and build above both that floor and the installed Hey Computer bundle. A successful signed build updates only those two source fields; a failed build leaves the source floor unchanged. No manual version flag or second version file is needed. Ordinary `swift build` compilation does not allocate a release. User-requested — 2026-11-24.
+`Info.plist` owns the source version and build floor. Every local signed release through `zsh scripts/build.sh` automatically advances the patch version and build above both that floor and the installed Hey Mac bundle. A successful signed build updates only those two source fields; a failed build leaves the source floor unchanged. No manual version flag or second version file is needed. Ordinary `swift build` compilation does not allocate a release. User-requested — 2026-11-24.
 
 Use one reconciled Git revision for updates intended for both Macs. Signed local builds fetch `origin/main` and stop if the checkout omits that history, has uncommitted build inputs, or records a build floor below the installed app. When a local build is needed before the shared release is ready, commit its recorded `Info.plist` floor with the reconciled history before passing the work to the other Mac or starting the public release. On each Mac, accept an update only after checking the release's source includes the intended work and its numeric build exceeds the installed build. Keep command mappings and hardware preferences in each Mac's existing local settings.
 
@@ -44,13 +44,13 @@ Do not bump a second version file or commit generated release metadata back to m
 
 1. Require a successful Release workflow, including its signing, notarization, publication and download-verification steps on GitHub-hosted runners.
 2. Download the exact release’s ZIP, appcast and checksums. Run `shasum -a 256 -c SHA256SUMS`.
-3. Extract and verify `codesign --verify --deep --strict "Hey Computer.app"`, `xcrun stapler validate "Hey Computer.app"`, and `spctl --assess --type execute --verbose=2 "Hey Computer.app"`.
+3. Extract and verify `codesign --verify --deep --strict "Hey Mac.app"`, `xcrun stapler validate "Hey Mac.app"`, and `spctl --assess --type execute --verbose=2 "Hey Mac.app"`.
 4. From an older installed build, check that Sparkle finds the newer version, downloads it, validates its signature and relaunches into that exact build. Verify preferences, startup configuration, microphone permission and Accessibility permission remain intact.
 5. Keep real microphone/Voice acceptance separate from fixture and transport tests. Never automate live Codex calls to test a release.
 
 For a change to Voice behavior, check both the ChatGPT and Codex presentations of the same desktop app. First use fixtures for the affected Start, existing-call, End, cancellation, and unavailable-Voice cases. Then obtain user-operated live acceptance in each supported presentation, without ending an existing call to make room for a test. Preserve custom bindings, keyboard layout, the complete modifier combination, and the chosen presentation. Record a native availability or registration blocker explicitly; a passing fixture or a working call in one presentation does not establish the other.
 
-The public download is `https://github.com/EthanSK/hey-computer/releases/latest`. Sparkle reads the latest release’s `appcast.xml` asset. That feed points to the exact immutable version ZIP and contains its Ed25519 signature and length.
+The public download is `https://github.com/EthanSK/hey-mac/releases/latest`. Sparkle reads the latest release’s `appcast.xml` asset. That feed points to the exact immutable version ZIP and contains its Ed25519 signature and length.
 
 ## Recover an interrupted upload
 

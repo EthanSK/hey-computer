@@ -129,7 +129,7 @@ final class HControlMailbox {
             let owned = bytes.prefix(37) == Data((instance + "\n").utf8)
             Task { @MainActor [handler] in
                 let outcome: HControlOutcome
-                if !owned { outcome = .init(.unavailable, message: "The receiving Hey Computer instance changed.") }
+                if !owned { outcome = .init(.unavailable, message: "The receiving Hey Mac instance changed.") }
                 else if !request.current(at: Date().timeIntervalSince1970) { outcome = .init(.invalid, message: "The request expired.") }
                 else {
                     do { outcome = try await handler(request) }
@@ -168,8 +168,8 @@ final class HControlMailbox {
               let fields = try? JSONSerialization.jsonObject(with: owner) as? [String: Any],
               let instance = fields["instance"] as? String, UUID(uuidString: instance) != nil,
               let pid = fields["pid"] as? Int32, pid > 0, kill(pid, 0) == 0 else {
-            if FileManager.default.fileExists(atPath: base.appendingPathExtension("claim").path) { throw HControlFailure.unknown("Hey Computer stopped after claiming the request.") }
-            throw HControlFailure.unavailable("Open Hey Computer on this Mac.")
+            if FileManager.default.fileExists(atPath: base.appendingPathExtension("claim").path) { throw HControlFailure.unknown("Hey Mac stopped after claiming the request.") }
+            throw HControlFailure.unavailable("Open Hey Mac on this Mac.")
         }
         let temporary = directory.appendingPathComponent("." + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -181,9 +181,9 @@ final class HControlMailbox {
             if let response = try prior() { return response }
             if ProcessInfo.processInfo.systemUptime >= acceptedAt, let claim = try? Data(contentsOf: base.appendingPathExtension("claim")) {
                 guard claim.prefix(37) == Data((instance + "\n").utf8) else {
-                    throw HControlFailure.unknown("An earlier Hey Computer instance claimed the request. Its result is unknown.")
+                    throw HControlFailure.unknown("An earlier Hey Mac instance claimed the request. Its result is unknown.")
                 }
-                return try HControlOutcome(.accepted, message: "Hey Computer claimed the request. Resubmit the same envelope to retrieve its final receipt.").receipt(for: request.id)
+                return try HControlOutcome(.accepted, message: "Hey Mac claimed the request. Resubmit the same envelope to retrieve its final receipt.").receipt(for: request.id)
             }
             Thread.sleep(forTimeInterval: 0.08)
         } while ProcessInfo.processInfo.systemUptime < deadline
@@ -221,7 +221,7 @@ final class HControlMailbox {
                 if part.isEmpty { break }; data.append(part)
             }
             request = try HControlRequest(data)
-        } catch { FileHandle.standardError.write(Data("Invalid Hey Computer control request.\n".utf8)); return 2 }
+        } catch { FileHandle.standardError.write(Data("Invalid Hey Mac control request.\n".utf8)); return 2 }
         let data: Data
         do { data = try submit(request) }
         catch {

@@ -6,7 +6,7 @@ import SwiftUI
 struct VoiceSpeedExplanation: View {
     static let modelBarURL = URL(string: "https://ethansk.github.io/codex-model-bar/")!
     static var message: AttributedString {
-        var value = AttributedString("For new chats only. After Voice opens, Model Bar sets the model and reasoning. The Hey Computer startup skill can set the speed for the next turn. The first reply may start sooner.")
+        var value = AttributedString("For new chats only. After Voice opens, Model Bar sets the model and reasoning. The Hey Mac startup skill can set the speed for the next turn. The first reply may start sooner.")
         if let range = value.range(of: "Model Bar") {
             value[range].link = modelBarURL
             value[range].underlineStyle = .single
@@ -70,9 +70,9 @@ struct VoiceStartupSkillRow: View {
         Group {
             if status != .available {
                 Section("Voice startup skill", symbol: "sparkles") {
-                    Text("Passes your opening words to Codex. If Hey Computer couldn’t apply your model, speed or reasoning, the agent can finish setup when it has the controls.")
+                    Text("Passes your opening words to Codex. If Hey Mac couldn’t apply your model, speed or reasoning, the agent can finish setup when it has the controls.")
                     if status == .conflict {
-                        Text("There’s an edited or unrecognised copy in your Codex skills folder. Hey Computer left it alone.")
+                        Text("There’s an edited or unrecognised copy in your Codex skills folder. Hey Mac left it alone.")
                             .foregroundStyle(.secondary).accessibilityIdentifier("startupSkillConflict")
                     } else {
                         Button(status == .update ? "Update startup skill" : "Install startup skill", systemImage: "arrow.down.circle") {
@@ -80,7 +80,7 @@ struct VoiceStartupSkillRow: View {
                             catch { failed = true }
                             status = StartupSpeechSkillInstaller.bundledState()
                         }
-                        .help("Add Hey Computer’s Voice startup instructions to your local Codex skills.")
+                        .help("Add Hey Mac’s Voice startup instructions to your local Codex skills.")
                         .accessibilityIdentifier("installVoiceStartupSkill")
                         if failed { Text("Couldn’t install the skill. Check that your Codex skills folder is writable.").foregroundStyle(.red) }
                     }

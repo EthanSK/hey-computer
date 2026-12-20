@@ -7,11 +7,11 @@ import SwiftUI
 enum SiteImages {
     static func main() throws {
         let directory = URL(fileURLWithPath: CommandLine.arguments[1])
-        let font = directory.appendingPathComponent("hey-computer.otf")
+        let font = directory.appendingPathComponent("hey-mac.otf")
         guard CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil),
               let name = CTFontManagerCreateFontDescriptorsFromURL(font as CFURL) as? [CTFontDescriptor],
               let face = name.first, let postscript = CTFontDescriptorCopyAttribute(face, kCTFontNameAttribute) as? String
-        else { fatalError("Missing Hey Computer display font") }
+        else { fatalError("Missing Hey Mac display font") }
 
         func write(_ name: String, _ view: some View, scale: CGFloat = 1) throws {
             let renderer = ImageRenderer(content: view.environment(\.colorScheme, .light))
@@ -34,7 +34,7 @@ enum SiteImages {
             VoiceWave().frame(width: 600, height: 366).offset(x: 608, y: -102)
             VoiceWave(shape: .echo).frame(width: 454, height: 248).offset(x: -541, y: 136)
             VStack(spacing: 0) {
-                Text("Hey Computer").font(.custom(face, size: 78))
+                Text("Hey Mac").font(.custom(face, size: 78))
                     .tracking(-1).foregroundStyle(LinearGradient(gradient: HChatInk.gradient,
                         startPoint: .top, endPoint: .bottom))
                     .lineLimit(1).minimumScaleFactor(0.82).padding(.bottom, 24)

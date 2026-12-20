@@ -1,6 +1,6 @@
-# Notification replies owned by Hey Computer
+# Notification replies owned by Hey Mac
 
-Hey Computer owns the selected speech listener, microphone, recognition model, finite reply session,
+Hey Mac owns the selected speech listener, microphone, recognition model, finite reply session,
 floating feedback, settings, stale-origin checks and single exact-origin relay delivery. The shared
 notification-speech skill owns synthesis, its FIFO turn, and any media pause it made. Its client
 only connects the existing speaker to this app contract. It starts no recognizer or microphone.
@@ -46,7 +46,7 @@ Legacy clients keep their composition deadlines. The initial Reply window lasts 
 
 An explicit click can take over the same manual attempt as a typed draft. The app alone owns that draft; recognition cannot edit it or execute words typed inside it. An explicitly spoken notification dismissal can still close the panel when the shared listener is currently available. The panel becomes keyboard-eligible only on the clicked display after synchronous app admission. Return or **Submit reply** sends; Shift–Return adds a new line, and Command–Return remains supported. Input-method confirmation and held-key repeats do not submit. Cancel uses the existing dismissal; submission uses the canonical `end-reply` media/FIFO cleanup and once-only claim. The envelope records `inputKind:typed` and `finish:reply-button` instead of claiming microphone transcription.
 
-Hey Computer offers a new spoken or typed reply only while Notification Replies is enabled, the Mac is connected to power and an external display, and Hey Computer's command listener is running. This uses the same dock condition as automatic Listening. Switching Listening on manually away from the dock does not enable Reply. Neither a notification nor its visual fallback starts the microphone. `notification.read` reports the current readiness for new offers.
+Hey Mac offers a new spoken or typed reply only while Notification Replies is enabled, the Mac is connected to power and an external display, and Hey Mac's command listener is running. This uses the same dock condition as automatic Listening. Switching Listening on manually away from the dock does not enable Reply. Neither a notification nor its visual fallback starts the microphone. `notification.read` reports the current readiness for new offers.
 
 Unplugging withdraws an unused offer. Reconnecting does not reopen it. A typed draft already in progress keeps its existing source, desktop, Voice and delivery checks. Ordinary notifications and speech keep their own rules. If the listener is running away from the dock and the speaker negotiated `stopSpeaking`, only the current announcement can accept a spoken dismissal. It opens no panel, grants no chat access and ends without a reply window.
 
@@ -111,7 +111,7 @@ Operations, all scoped to one notification UUID:
 
 - `notificationReply.prepare`: `eventID`, `threadID`, `turnID`, `questionID`, `spokenText`, optional Booleans `manualFinish` and `stopSpeaking`.
   IDs are strings; optional turn/question IDs use an empty string. The thread UUID is mandatory.
-  Hey Computer captures the exact origin's new-user-message boundary and validates an open question.
+  Hey Mac captures the exact origin's new-user-message boundary and validates an open question.
   It returns its authoritative settings, maximum post-audio hold, current disposition, app-instance
   token, and a private status-file path. An unavailable reply attempt must not fail ordinary TTS.
 - `notificationReply.audioStarted`: `eventID`, `startedUptime`, `startedWall` from the actual
@@ -120,7 +120,7 @@ Operations, all scoped to one notification UUID:
 - `notificationReply.audioEnded`: `eventID`, `endedUptime`, `endedWall`, `completed` from that
   same audio child's exit. A failed, stale or discontinuous-clock exit cancels without sending.
   The spoken command must start in the following seven seconds. Recognition can arrive later;
-  Hey Computer uses the captured audio/word timeline and bounded recognition confirmation.
+  Hey Mac uses the captured audio/word timeline and bounded recognition confirmation.
 - `notificationReply.fallbackReady`: `eventID`, `instance`, `deliveredUptime`, `deliveredWall`,
   `skipReason`. This optional capability opens a visual-only opportunity for intended speech that
   definitively never started. The supported classifications are `agent-flow-speech-denied`: the
@@ -148,7 +148,7 @@ Operations, all scoped to one notification UUID:
 - `notificationReply.cancel`: `eventID`, `reason`. Idempotent cancellation never sends.
 - `notificationReply.mediaReleased`: `eventID`, `released`. Call only after the original speaker
   has actually completed its balanced media/FIFO cleanup. A false/unknown release cancels.
-  Hey Computer also waits for its named composing-video owner to finish; this never extends the original
+  Hey Mac also waits for its named composing-video owner to finish; this never extends the original
   callback expiry. Missing cleanup or expiry cannot send later when a delayed receipt arrives.
   This acknowledges release; it is not permission to submit arbitrary text. Only an app-owned,
   nonempty capture finished by End reply can proceed to dispatch.
@@ -163,21 +163,21 @@ When release is requested, the thin client writes the existing speaker's release
 After the speaker exits and its cleanup is complete AND the original FIFO turn has been finalized,
 the client sends mediaReleased once. The existing speech hook's finish callback is inside that FIFO
 turn, so finish alone cannot acknowledge release. Register the acknowledgement with the existing
-FIFO finalizer. A forced kill or a still-live original child cannot report released:true. Hey Computer
+FIFO finalizer. A forced kill or a still-live original child cannot report released:true. Hey Mac
 then revalidates origin, question, desktop and Voice priority before reserving one durable event
 handoff. The original three-second callback must still be valid at that reservation. The admitted
 relay then owns the existing sixty-second arrival bound and gets a fresh guarded send request;
 it does not reuse an expired client callback.
 
-Hey Computer submits the exact reply to the local Agent Bridge CLI after this reservation. Notification
+Hey Mac submits the exact reply to the local Agent Bridge CLI after this reservation. Notification
 delivery requires Agent Bridge 4.17.1 or later. When the CLI or its local notification protocol is
-unavailable, Hey Computer reports the attempted delivery as unavailable. There is no second delivery
+unavailable, Hey Mac reports the attempted delivery as unavailable. There is no second delivery
 route or automatic retry.
 
 Agent Bridge owns the empty, unpinned Sol relay and background Desktop wake. It asks the signed
-running Hey Computer app for fresh authorization before review and again at the native send boundary using
+running Hey Mac app for fresh authorization before review and again at the native send boundary using
 `notificationReply.authorizeBridgeSend`. The request binds `eventID`, `instance`,
-`bridgeRequestID` and `relayThreadID`. Hey Computer checks the final FIFO acknowledgement, End-finished
+`bridgeRequestID` and `relayThreadID`. Hey Mac checks the final FIFO acknowledgement, End-finished
 body, current Voice/readiness, lease, dismissal, Desktop PID/executable, expiry, question and
 newer-user boundary. A durable event claim refuses a duplicate. Agent Bridge correlates the
 returned request, relay, recipient, exact message digest and deadline before invoking Codex's native
@@ -196,12 +196,12 @@ The private snapshot additionally advertises `outcomeProtocolVersion:1`, exact `
 
 A question producer observes only this original private status after literal FIFO finalization, while yielding its own tool so arrival can reach the busy source. It never renews status, claims, sends, retries or interprets metadata as permission. Missing state and observation uncertainty do not mean No or prove no reply. Authoritative closed-unsent or terminal-unconfirmed outcomes can inform the still-needed question workflow, after checking newer input.
 
-Both Agent Bridge follow-ups and Hey Computer notification replies keep their completed helpers
+Both Agent Bridge follow-ups and Hey Mac notification replies keep their completed helpers
 unpinned in the normal Codex chat history. The helper transcript retains its reviewed message.
 Agent Bridge removes the temporary private send payload after claim or expiry, independently of
 the chat's retention. Live microphone acceptance remains separate from transport fixtures.
 
-Hey Computer admits at most one listening/composing notification at a time. After its decision, it freezes
+Hey Mac admits at most one listening/composing notification at a time. After its decision, it freezes
 the old event's body/origin and stops feeding it speech; the old event may await release acknowledgement
 while the next FIFO owner's prepare is admitted. The new attempt cannot overwrite the old event's
 token, body, status or dispatch reservation. This small pending-delivery record is not another listener.
@@ -225,9 +225,9 @@ identity and phase/reason/releaseRequested fields. Status never returns captured
 
 ## Recognition and lifecycle
 
-Hey Computer's current SpeechListener supplies both commands and reply text. Existing model and input
+Hey Mac's current SpeechListener supplies both commands and reply text. Existing model and input
 choices are unchanged. Disabled listening is unavailable, not silently enabled. Codex Voice and
-Agent Flow recording have separate policies. Active Codex Voice prevents Reply capture and submission; a negotiated notification may retain only its dismissal control. An unknown Voice reading alone does not cancel an ordinary reply. Agent Flow recording may continue while Hey Computer uses its existing selected listener for Reply; notification speech remains suppressed by the speaker’s existing guard. Ordinary Hey Computer commands remain available outside the bounded reply attempt. During an admitted finite attempt, its speech is consumed before ambient
+Agent Flow recording have separate policies. Active Codex Voice prevents Reply capture and submission; a negotiated notification may retain only its dismissal control. An unknown Voice reading alone does not cancel an ordinary reply. Agent Flow recording may continue while Hey Mac uses its existing selected listener for Reply; notification speech remains suppressed by the speaker’s existing guard. Ordinary Hey Mac commands remain available outside the bounded reply attempt. During an admitted finite attempt, its speech is consumed before ambient
 command matching, so a dictated reply cannot launch apps, switch audio or start/end a call. A complete configured wake can yield an unused waiting opportunity, preserving the same fresh recognition frame for normal command admission. At a no-command expiry, only a fresh unclaimed configured wake prefix may retain its context. Neither path extends the reply window, replays stored speech or releases an accepted or typed reply.
 
 Reply starts composition; End reply sends and Cancel reply discards. Pauses never submit.
@@ -265,7 +265,7 @@ The stop cue plays once when stop speaking is accepted; that speaker's cleanup i
 separately. Partial controls, guard cancellations and ordinary pauses stay silent. A cue
 acknowledges the control; the delivery status reports whether the original chat received the reply.
 An offered notification no longer replaces Last command; an accepted control does.
-Closing Hey Computer cancels unsent work and releases the existing
+Closing Hey Mac cancels unsent work and releases the existing
 speaker's hold; it never ends an external Voice call or stops Agent Flow.
 
 The panel’s explicit **Open chat** button reports only the rendered event UUID. The coordinator resolves its existing Session.thread, rechecks the current native Codex process, then uses the same exact-UUID deep link as accepted-reply navigation. The button remains available on the panel’s finite retained result. It does not edit or send a draft, cancel a reply, renew a reply lease, or change automatic post-arrival navigation. A replaced or dismissed event, missing process identity or unavailable desktop refuses navigation; concurrent clicks cannot start competing opens. Native foreground confirmation is separate from selected-pane or live human acceptance.
@@ -274,7 +274,7 @@ The panel’s explicit **Open chat** button reports only the rendered event UUID
 
 The earlier `speak-action-reminder/reply-companion/handsfree_core.py`, `reply_context.py` and
 `handsfree_reply.py` provide command-time, stale-origin and exact-target delivery behavior to preserve.
-The Hey Computer integration replaces their standalone capture/command recognizer and cloud transcription.
+The Hey Mac integration replaces their standalone capture/command recognizer and cloud transcription.
 Old tests and HUD screenshots are historical evidence, not verification of this new shared pipeline.
 
 ## Visual fallback response and cleanup

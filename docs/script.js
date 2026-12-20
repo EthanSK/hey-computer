@@ -1,4 +1,4 @@
-// Hey Computer website. A scripted demonstration of the app's two phrases: no microphone, audio,
+// Hey Mac website. A scripted demonstration of the app's two phrases: no microphone, audio,
 // speech recognition or network. The statuses illustrate the app's behavior;
 // this is not a reproduction of Codex's live Voice window. Timings are illustrative.
 (() => {

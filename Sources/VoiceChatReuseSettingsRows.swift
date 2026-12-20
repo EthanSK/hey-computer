@@ -9,7 +9,7 @@ struct VoiceChatReuseSettingsRows: View {
         VStack(alignment: .leading, spacing: 8) {
         Toggle("Use existing Voice chat (experimental)", isOn: $enabled)
             .accessibilityIdentifier("reuseLastCreatedVoiceChat")
-            .help("Open Voice in the last Voice chat Hey Computer created instead of a new chat.")
+            .help("Open Voice in the last Voice chat Hey Mac created instead of a new chat.")
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // Ethan's nested option uses the same return arrow as his response
             // preferences; keep a real labeled checkbox beside it. — GPT-6.1 Sol
@@ -21,7 +21,7 @@ struct VoiceChatReuseSettingsRows: View {
                 .disabled(!enabled).accessibilityIdentifier("reuseVoiceChatOnlyIfPinned")
                 .help(enabled ? "Reuse that chat only while it’s pinned in the Codex sidebar." : "Turn on Use existing Voice chat first.")
         }.padding(.leading, 16)
-        Text("Uses the last Voice chat Hey Computer created. If it’s unavailable, Hey Computer opens a new chat.")
+        Text("Uses the last Voice chat Hey Mac created. If it’s unavailable, Hey Mac opens a new chat.")
             .foregroundStyle(.secondary)
         }
     }

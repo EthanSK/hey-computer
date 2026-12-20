@@ -140,7 +140,7 @@ struct CommandRejectionWordsEditor: View {
             }
             HStack(spacing: 6) {
                 Text("Rejection words")
-                CommandInfoButton(title: "Rejection words", detail: "Hey Computer skips this command when one of these words comes right before or after it. For example, with “to” in Back’s Before list, “I want to go back” is skipped, but “go back” still works.\n\nWith After words, the command waits for your next word or for you to stop speaking. These words still apply while a video is playing.")
+                CommandInfoButton(title: "Rejection words", detail: "Hey Mac skips this command when one of these words comes right before or after it. For example, with “to” in Back’s Before list, “I want to go back” is skipped, but “go back” still works.\n\nWith After words, the command waits for your next word or for you to stop speaking. These words still apply while a video is playing.")
             }
             Text("Skip this command if one of these words comes immediately before or after it.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -214,7 +214,7 @@ enum CommandTimingCopy {
     static var detail: String {
         let gap = CommandEnding.threshold.formatted(.number.precision(.fractionLength(1)))
         let videoGap = CommandEnding.videoBackGap.formatted(.number.precision(.fractionLength(1)))
-        return "Usually, pause for \(gap) seconds after the full command. Include any name, number or duration. If you keep talking, Hey Computer skips it.\n\nGo back and Zoom in also need a pause before them. This helps ignore phrases like “as we zoom in”. Choose Before and after for any command that runs too easily.\n\nYou can chain complete commands together. During video, most commands need no pause. Before and after still applies, and Go back waits \(videoGap) seconds at the end."
+        return "Usually, pause for \(gap) seconds after the full command. Include any name, number or duration. If you keep talking, Hey Mac skips it.\n\nGo back and Zoom in also need a pause before them. This helps ignore phrases like “as we zoom in”. Choose Before and after for any command that runs too easily.\n\nYou can chain complete commands together. During video, most commands need no pause. Before and after still applies, and Go back waits \(videoGap) seconds at the end."
     }
 }
 
@@ -228,7 +228,7 @@ struct CommandEnabledToggle: View {
                 .help("Listen for this command’s phrases. Use its group menu on Home to remove it from the list.")
                 .accessibilityIdentifier(command.id + "Enabled")
             if !isOn {
-                Text("Hey Computer ignores this command. You can turn it back on in More Settings under Disabled Commands.")
+                Text("Hey Mac ignores this command. You can turn it back on in More Settings under Disabled Commands.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

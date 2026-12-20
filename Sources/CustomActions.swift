@@ -118,7 +118,7 @@ struct CustomToolCall: Codable, Equatable, Sendable {
             guard fcntl(out, F_SETNOSIGPIPE, 1) == 0, fcntl(out, F_SETFL, O_NONBLOCK) == 0 else { throw Failure.invalid }
             try send(line(["jsonrpc": "2.0", "id": 1, "method": "initialize",
                            "params": ["protocolVersion": versions[0], "capabilities": [String: String](),
-                                      "clientInfo": ["name": "Hey Computer", "version": "1"]]]))
+                                      "clientInfo": ["name": "Hey Mac", "version": "1"]]]))
             let hello = try result(1)
             guard let version = hello["protocolVersion"] as? String, versions.contains(version),
                   let caps = hello["capabilities"] as? [String: Any], caps["tools"] is [String: Any] else { throw Failure.invalid }

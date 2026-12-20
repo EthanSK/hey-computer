@@ -793,7 +793,7 @@ enum VoiceClarityHAL {
         } else {
             description = CATapDescription(processes: [route.processObject], deviceUID: route.deviceUID, stream: 0)
         }
-        description.name = "Hey Computer Voice Clarity"
+        description.name = "Hey Mac Voice Clarity"
         description.uuid = UUID()
         description.isPrivate = true
         description.muteBehavior = muted ? .mutedWhenTapped : .unmuted
@@ -818,7 +818,7 @@ enum VoiceClarityHAL {
         // Private to this process and gone when it exits: not a visible Loopback-style device.
         let uid = "com.ethansk.HeyChat.voice-clarity." + UUID().uuidString
         let description: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Hey Computer Voice Clarity",
+            kAudioAggregateDeviceNameKey: "Hey Mac Voice Clarity",
             kAudioAggregateDeviceUIDKey: uid,
             kAudioAggregateDeviceMainSubDeviceKey: route.deviceUID,
             kAudioAggregateDeviceIsPrivateKey: 1,

@@ -619,7 +619,7 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
 
     @MainActor func testLevelsAndGroupsRenderedWithoutOpeningAWindow() async throws {
         _ = NSApplication.shared
-        guard let folder = ProcessInfo.processInfo.environment["HEY_COMPUTER_GRAPH_RENDERS"] else {
+        guard let folder = ProcessInfo.processInfo.environment["HEY_MAC_GRAPH_RENDERS"] else {
             throw XCTSkip("Optional light and dark mode captures")
         }
         let model = GateModel(enableSpotifyControl: false)

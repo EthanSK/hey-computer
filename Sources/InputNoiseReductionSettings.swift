@@ -11,7 +11,7 @@ struct InputNoiseReductionSettings: View {
 
     static let title = "Voice isolation"
     static let caption = "Reduces background noise in command microphone audio before recognition. Codex Voice and other apps are unchanged."
-    static let explanation = "Applies before Hey Computer recognizes commands, including Check speech recognition. It isn't echo cancellation and doesn't identify who's speaking, so singing and other voices may still be heard. Microphone level shows the audio before this applies."
+    static let explanation = "Applies before Hey Mac recognizes commands, including Check speech recognition. It isn't echo cancellation and doesn't identify who's speaking, so singing and other voices may still be heard. Microphone level shows the audio before this applies."
 
     var body: some View {
         if InputNoiseReductionAvailability.isAvailable {
@@ -23,7 +23,7 @@ struct InputNoiseReductionSettings: View {
                 Spacer()
                 Toggle(Self.title, isOn: $enabled).labelsHidden()
                     .accessibilityIdentifier("inputNoiseReduction")
-                    .help("Reduce background noise before Hey Computer recognizes commands. Other apps and the raw microphone meter are unchanged.")
+                    .help("Reduce background noise before Hey Mac recognizes commands. Other apps and the raw microphone meter are unchanged.")
             }
             Text(Self.caption).font(.caption).foregroundStyle(.secondary)
             if waiting {

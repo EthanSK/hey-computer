@@ -46,7 +46,7 @@ struct VoiceStartupSettings: View {
             if missing { Text("Unavailable").tag(selected) }
         }
         .accessibilityIdentifier("voiceStartupCommand")
-        .help("Choose a saved command to run once after Hey Computer starts a new Voice chat.")
+        .help("Choose a saved command to run once after Hey Mac starts a new Voice chat.")
         Text("Runs once after a new call connects, even if you turn off the settings above. Choose only a command you trust to run automatically.")
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if choices.isEmpty {

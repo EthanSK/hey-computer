@@ -56,7 +56,7 @@ enum ShowChatCommand {
                         accessibilityTrusted: Bool = AXIsProcessTrusted()) -> Preparation {
         guard let snapshot else {
             return .init(target: nil, range: request.range,
-                         message: pinnedOnly && !accessibilityTrusted ? "Allow Hey Computer in System Settings → Privacy & Security → Accessibility, then try Show chat again." :
+                         message: pinnedOnly && !accessibilityTrusted ? "Allow Hey Mac in System Settings → Privacy & Security → Accessibility, then try Show chat again." :
                             pinnedOnly ? "Couldn’t read pinned chats. Open the Codex sidebar, then try again." : "Couldn’t read Codex chats. Open Codex, then try again.")
         }
         func resolve(_ query: String) -> ChatTitleSearch.Result<UUID> {

@@ -139,7 +139,7 @@ struct CommandColourBadge: View {
         .accessibilityLabel("Colour for " + title)
         .accessibilityValue(hue.rawValue.capitalized)
         .accessibilityIdentifier("commandColour." + command.id)
-        .help("Choose the colour that pulses when Hey Computer hears " + title + ".")
+        .help("Choose the colour that pulses when Hey Mac hears " + title + ".")
         .popover(isPresented: $editing) {
             CommandPalette(title: title, hue: hue, usingDefault: choice.isEmpty) { value in
                 choice = value?.rawValue ?? ""

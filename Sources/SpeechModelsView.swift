@@ -13,7 +13,7 @@ enum SpeechModelText {
     static func guidance(_ model: SpeechModel) -> String {
         switch model {
         case .nemotron560:
-            return "Start here for English commands. This model comes with Hey Computer and works offline. It recognises English only and doesn’t use word hints."
+            return "Start here for English commands. This model comes with Hey Mac and works offline. It recognises English only and doesn’t use word hints."
         case .nemotron35Latin560:
             return "Choose British English or American English on Home. Word hints can help with unusual names in custom commands. If similar words trigger commands, turn off Use word hints."
         case .parakeet320:
@@ -21,7 +21,7 @@ enum SpeechModelText {
         case .parakeet160:
             return "This English model checks for words twice as often as the 320 ms version. It can miss more words. Try the 320 ms version or Nemotron Speech EN if you have to repeat yourself."
         case .appleLocal:
-            return "Uses the English speech files on your Mac, with British English preferred. Requires macOS 26 or later. Hey Computer gives Apple Speech command phrases for context. Apple controls when text appears."
+            return "Uses the English speech files on your Mac, with British English preferred. Requires macOS 26 or later. Hey Mac gives Apple Speech command phrases for context. Apple controls when text appears."
         }
     }
 
@@ -58,7 +58,7 @@ enum SpeechModelText {
 
     static func downloadMessage(_ model: SpeechModel, bytes: Int64?, running: SpeechModel) -> String {
         let amount = bytes.map { "about \(size($0))" } ?? "this model"
-        return guidance(model) + "\n\nHey Computer downloads \(amount) from Hugging Face and checks every file. "
+        return guidance(model) + "\n\nHey Mac downloads \(amount) from Hugging Face and checks every file. "
             + "It keeps using \(running.title) until the download is ready. Speech recognition stays on this Mac."
     }
 
@@ -70,7 +70,7 @@ enum SpeechModelText {
             return message
         } else {
             switch status.availability {
-            case .bundled: parts.append("Included with Hey Computer · works offline")
+            case .bundled: parts.append("Included with Hey Mac · works offline")
             case .downloaded: parts.append("Downloaded")
             case .notDownloaded: parts.append("Not downloaded")
             case .system: parts.append("Provided by macOS, using its installed English speech assets")
@@ -161,9 +161,9 @@ struct SpeechModelPicker: View {
     }
 
     private var hintExplanation: String {
-        guard wordHintsEnabled else { return "Hey Computer still checks command phrases and alternate spellings after transcription." }
+        guard wordHintsEnabled else { return "Hey Mac still checks command phrases and alternate spellings after transcription." }
         return includeOtherPhrases
-            ? "Hey Computer gives all enabled command phrases more weight. Alternate spellings are checked afterwards."
+            ? "Hey Mac gives all enabled command phrases more weight. Alternate spellings are checked afterwards."
             : "Alternate spellings are checked afterwards."
     }
 
@@ -208,7 +208,7 @@ struct SpeechModelPicker: View {
                     }
                 }
             } else if status.usable {
-                Text(switchWaiting ? "\(model.title) is ready. Hey Computer switches to it when the current action finishes."
+                Text(switchWaiting ? "\(model.title) is ready. Hey Mac switches to it when the current action finishes."
                                    : "Preparing \(model.title)…")
                     .font(.caption).foregroundStyle(.secondary)
             } else if case .unsupported(let reason) = status.availability {
@@ -246,7 +246,7 @@ struct SpeechModelLibrarySection: View {
 
     var body: some View {
         Section {
-            Text("\(SpeechModel.defaultModel.modelName) comes with Hey Computer. Speech recognition runs on this Mac. Click the info button beside a model to see when to use it.")
+            Text("\(SpeechModel.defaultModel.modelName) comes with Hey Mac. Speech recognition runs on this Mac. Click the info button beside a model to see when to use it.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(SpeechModel.allCases) { row($0) }
             if let used = library.downloadedBytes, used > 0 {

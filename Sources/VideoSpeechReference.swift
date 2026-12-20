@@ -110,11 +110,11 @@ final class VideoSpeechTap {
         switch source {
         case .mac:
             description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
-            description.name = "Hey Computer · Pause video while speaking"
+            description.name = "Hey Mac · Pause video while speaking"
         case .codex(let id):
             guard id != kAudioObjectUnknown else { return false }
             description = CATapDescription(stereoMixdownOfProcesses: [id])
-            description.name = "Hey Computer · Pause video while Codex speaks"
+            description.name = "Hey Mac · Pause video while Codex speaks"
         }
         description.isPrivate = true
         description.uuid = UUID()

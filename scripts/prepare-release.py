@@ -36,7 +36,7 @@ def local_release_info(source: dict, installed: dict | None) -> dict:
     previous = [source] + ([installed] if installed else [])
     for info in previous:
         if info.get("CFBundleIdentifier") != "com.ethansk.HeyChat":
-            raise ValueError("The local version floor must belong to Hey Computer")
+            raise ValueError("The local version floor must belong to Hey Mac")
         if not re.fullmatch(r"\d+\.\d+\.\d+", info.get("CFBundleShortVersionString", "")):
             raise ValueError("Invalid local version floor")
         if not re.fullmatch(r"[1-9]\d*", str(info.get("CFBundleVersion", ""))):
@@ -74,16 +74,16 @@ def verify_local_release_source(root: Path, installed: Path) -> str:
     git('fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main')
     head = git('rev-parse', 'HEAD')
     if subprocess.run(['git', 'merge-base', '--is-ancestor', 'origin/main', head], cwd=root).returncode:
-        raise RuntimeError('Reconcile origin/main through Git before building a signed Hey Computer update.')
+        raise RuntimeError('Reconcile origin/main through Git before building a signed Hey Mac update.')
     if git('status', '--porcelain', '--untracked-files=normal', '--', 'LICENSE', 'LICENSING.md', 'Info.plist',
            'Package.swift', 'Package.resolved', 'Sources', 'Resources', 'scripts'):
-        raise RuntimeError('Commit Hey Computer build inputs before signing so the release records their exact revision.')
+        raise RuntimeError('Commit Hey Mac build inputs before signing so the release records their exact revision.')
     if installed.exists():
         source = plistlib.loads((root / 'Info.plist').read_bytes())
         previous = plistlib.loads(installed.read_bytes())
         local_release_info(source, previous)
         if int(source['CFBundleVersion']) < int(previous['CFBundleVersion']):
-            raise RuntimeError('Reconcile the installed Hey Computer build floor in Git before signing its replacement.')
+            raise RuntimeError('Reconcile the installed Hey Mac build floor in Git before signing its replacement.')
     return head
 
 
@@ -131,7 +131,7 @@ def main() -> None:
         if asset.get("name") != "release-manifest.json":
             continue
         url = asset["browser_download_url"]
-        if not url.startswith(("https://github.com/EthanSK/hey-computer/releases/download/", "https://github.com/EthanSK/hello-chat/releases/download/")):
+        if not url.startswith(("https://github.com/EthanSK/hey-mac/releases/download/", "https://github.com/EthanSK/hey-computer/releases/download/", "https://github.com/EthanSK/hello-chat/releases/download/")):
             raise ValueError("Unexpected release manifest URL")
         with urllib.request.urlopen(url, timeout=30) as response:
             receipt = json.load(response)

@@ -1790,7 +1790,7 @@ import XCTest
         XCTAssertEqual(entries.map(\.action), [PhraseSlot.zoomInPhrase.rawValue, PhraseSlot.forwardPhrase.rawValue])
         XCTAssertEqual(entries.map(\.phase), [.superseded, .failedBeforeDispatch])
         XCTAssertTrue(effects.zoomTargets.isEmpty && effects.buttons.isEmpty && effects.cues.isEmpty)
-        XCTAssertEqual(model.lastCommandMessage, "Heard \(PhraseSlot.forwardPhrase.settingsTitle), but didn’t run because Hey Computer couldn’t identify the active app.")
+        XCTAssertEqual(model.lastCommandMessage, "Heard \(PhraseSlot.forwardPhrase.settingsTitle), but didn’t run because Hey Mac couldn’t identify the active app.")
         XCTAssertEqual(model.commandOutcomeHighlights.count, 1, "The second document cannot retain the first refusal")
         XCTAssertFalse(engine.hasPendingWork)
         await model.notificationReplies.shutdown()

@@ -83,7 +83,7 @@ def artwork_revision(root: Path) -> str:
     digest = hashlib.sha256()
     for path in ("Sources/HChatAppearance.swift", "Sources/LavaMargin.swift", "Sources/InputAudioLevel.swift", "scripts/render-site-image.swift", "Resources/AppIcon.svg"):
         digest.update((root / path).read_bytes())
-    digest.update((root / "docs/hey-computer.otf").read_bytes())
+    digest.update((root / "docs/hey-mac.otf").read_bytes())
     digest.update(slogan((root / "README.md").read_text()).encode())
     return f"/* Native artwork: {digest.hexdigest()} */"
 
@@ -113,7 +113,7 @@ def main() -> None:
     if (docs / "icon.svg").read_bytes() != icon_source.read_bytes():
         stale.append("icon.svg")
     references = {"commands": "| Say | What happens |", "settings": "| Section | Contents |"}
-    pattern = re.compile(r'(?P<base>(?:https://ethansk\.github\.io)?(?:/hey-computer/|\./))(?P<asset>[A-Za-z0-9_.-]+)\?v=[A-Za-z0-9]+')
+    pattern = re.compile(r'(?P<base>(?:https://ethansk\.github\.io)?(?:/hey-mac/|\./))(?P<asset>[A-Za-z0-9_.-]+)\?v=[A-Za-z0-9]+')
     # Resolve the wave images before hashing CSS and then resolve page references.
     # This also catches a stale sharing image URL on either social surface.
     from extension_pages import prepare

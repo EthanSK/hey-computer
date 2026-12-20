@@ -14,4 +14,4 @@ groups-dictation	groups-dictation	Send Agent Flow	Add “new chat” for a separ
 groups-bridge	groups-bridge	Play video	Pause video while speaking   /   On by default
 identity-light-commands	identity-dark-settings-recording	Spotify volume forty	Spotify volume undo
 groups-light-commands	groups-flash	Start Lights Action microphone	Philips Hue   /   Stop Lights Action to pause
-identity-dark-settings-end	identity-light-overview	Hey Computer	Find your first command on Home
+identity-dark-settings-end	identity-light-overview	Hey Mac	Find your first command on Home

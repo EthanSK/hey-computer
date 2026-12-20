@@ -1,4 +1,4 @@
-# Hey Computer walkthrough
+# Hey Mac walkthrough
 
 Each row of `tour.tsv` supplies a chapter name, heading and spoken line. The renderer uses the line for captions and the site builder uses it for the transcript. The corresponding row of `shots.tsv` chooses two native captures and supplies the on-screen example and hint.
 

@@ -59,7 +59,7 @@ import XCTest
             }
             .settingsSheet(isPresented: $controls.listening) { ListeningSettings(model: model) }
             .modifier(SettingsPalette())
-            .modifier(HChatHeaderBar(title: "Hey Computer"))
+            .modifier(HChatHeaderBar(title: "Hey Mac"))
         }
     }
 

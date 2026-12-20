@@ -62,7 +62,7 @@ struct AdjustmentHistory<Key: Equatable, Value: Equatable> {
 enum AdjustmentHistoryError: Error {
     case empty, changed
     var message: String {
-        self == .empty ? "No saved change for this command." : "The value changed outside Hey Computer."
+        self == .empty ? "No saved change for this command." : "The value changed outside Hey Mac."
     }
 }
 

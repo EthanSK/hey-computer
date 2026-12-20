@@ -1,7 +1,7 @@
 import Accelerate
 
 // Estimate only the part of the microphone explained by Mac playback.
-// Hey Computer makes a speech decision. Lights Action estimates a level.
+// Hey Mac makes a speech decision. Lights Action estimates a level.
 // Lights Action reserves a fresh tail. The speech detector uses all samples.
 enum PlaybackProjection {
   static func fit(

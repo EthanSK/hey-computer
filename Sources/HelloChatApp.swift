@@ -1,4 +1,4 @@
-// Previously HeyChatApp.swift / Hey Chat. Product name: Hey Computer; spoken wake phrase: Hello Chat.
+// Previously Hey Chat, Hello Chat and Hey Computer. Product name: Hey Mac; spoken wake phrase: Hello Chat.
 import AppKit
 import ApplicationServices
 import Combine
@@ -581,8 +581,8 @@ import Darwin
 
 // One bundle-backed version for the header and Settings; no separate UI value.
 enum AppVersion {
-    static var windowTitle: String { "Hey Computer · \(display)" }
-    static let settingsTitle = "Hey Computer Settings"
+    static var windowTitle: String { "Hey Mac · \(display)" }
+    static let settingsTitle = "Hey Mac Settings"
     static var display: String {
         let info = Bundle.main.infoDictionary ?? [:]
         return "\(info["CFBundleShortVersionString"] as? String ?? "?") (build \(info["CFBundleVersion"] as? String ?? "?"))"
@@ -644,7 +644,7 @@ struct HelloChatApp: App {
                 OpenSettingsButton().keyboardShortcut(",", modifiers: .command)
             }
             CommandGroup(replacing: .appTermination) {
-                Button("Quit Hey Computer", systemImage: "power") { model.quit() }.keyboardShortcut("q")
+                Button("Quit Hey Mac", systemImage: "power") { model.quit() }.keyboardShortcut("q")
                     .help(MenuView.quitHelp)
             }
             CommandGroup(after: .toolbar) {
@@ -659,9 +659,9 @@ struct HelloChatApp: App {
                     .help(InterfaceZoom.resetHelp)
             }
             CommandGroup(replacing: .help) {
-                Link("Hey Computer Help", destination: URL(string: "https://ethansk.github.io/hey-computer/#setup")!)
+                Link("Hey Mac Help", destination: URL(string: "https://ethansk.github.io/hey-mac/#setup")!)
                     .help("Open the setup guide in your browser.")
-                Link("Report an Issue", destination: URL(string: "https://github.com/EthanSK/hey-computer/issues")!)
+                Link("Report an Issue", destination: URL(string: "https://github.com/EthanSK/hey-mac/issues")!)
                     .help("Open GitHub to look for a known issue or report a new one.")
             }
         }
@@ -995,7 +995,7 @@ struct MainView: View {
                         Text("Update ready.")
                         Button("Restart to update", systemImage: "arrow.clockwise") { updater.restartToUpdate() }
                             .disabled(model.busy || model.checkingSpeech)
-                            .help(model.busy || model.checkingSpeech ? ControlHelp.busy : "Restart Hey Computer to install the downloaded update.")
+                            .help(model.busy || model.checkingSpeech ? ControlHelp.busy : "Restart Hey Mac to install the downloaded update.")
                     }
                 }
                 if let notice = model.shortcutNotice {
@@ -1017,7 +1017,7 @@ struct MainView: View {
                         Toggle(isOn: Binding(get: { model.listeningToggleOn }, set: { _ in model.toggle() })) {
                         HStack(spacing: 6) {
                             Text("Listening enabled").fontWeight(.medium)
-                            CommandInfoButton(title: "Listening enabled", detail: "When on, Hey Computer listens for the phrases below with the command microphone. Speech is recognized on this Mac.")
+                            CommandInfoButton(title: "Listening enabled", detail: "When on, Hey Mac listens for the phrases below with the command microphone. Speech is recognized on this Mac.")
                         }
                     }.disabled(model.busy && !preparing && !model.enabled)
                         .accessibilityIdentifier("listeningToggle")
@@ -1042,14 +1042,14 @@ struct MainView: View {
                                 .help("Open System Settings to allow microphone access.")
                         } else {
                             Button("Allow Microphone", systemImage: "mic") { model.requestAudioPermissions() }
-                                .help("Ask macOS for microphone access so Hey Computer can hear phrases.")
+                                .help("Ask macOS for microphone access so Hey Mac can hear phrases.")
                         }
                     }
                     if !model.accessibilityAllowed {
                         Button("Accessibility settings…", systemImage: "accessibility") { model.requestAccessibilityPermission() }
                             .accessibilityIdentifier("accessibilitySettingsLink")
                             .help("Open System Settings to allow keyboard shortcuts and access to Voice controls.")
-                        Text("Allow Hey Computer to send shortcuts and read Codex Voice controls.").foregroundStyle(.secondary)
+                        Text("Allow Hey Mac to send shortcuts and read Codex Voice controls.").foregroundStyle(.secondary)
                     }
                     // Ethan wants to change the microphone from the home page.
                     // Home owns the only microphone editor; Settings keeps advanced options.
@@ -1222,7 +1222,7 @@ private struct DelayedProgress: View {
 
 struct PhraseHighlightPreviewApp: App {
     var body: some Scene {
-        Window("Hey Computer · \(AppVersion.display)", id: "phrase-preview") {
+        Window("Hey Mac · \(AppVersion.display)", id: "phrase-preview") {
             Form {
                 Section("Live transcription") {
                     HeardTranscript(text: "Hello chat. Mute chat. Silent chat. Silence chat. Bye chat. By chat. Hello chance.",
@@ -1592,7 +1592,7 @@ struct SpeakerDestinationCommandFields: View {
             .accessibilityIdentifier("speakerDestinationCustomCommand")
         if command?.isEnabled == true {
             TextField("Command path", text: Binding(get: { command?.executable ?? "" }, set: { command?.executable = $0 }))
-                .help("Full path to an executable file. Hey Computer runs it directly without a shell.")
+                .help("Full path to an executable file. Hey Mac runs it directly without a shell.")
                 .accessibilityIdentifier("speakerDestinationCommandPath")
             ForEach(command?.arguments.indices ?? 0..<0, id: \.self) { index in
                 HStack {
@@ -1614,7 +1614,7 @@ struct SpeakerDestinationCommandFields: View {
             Button("Add argument", systemImage: "plus") { command?.arguments.append("") }
                 .help("Add one argument to the command.")
             TextField("Working folder (optional)", text: Binding(get: { command?.workingDirectory ?? "" }, set: { command?.workingDirectory = $0.isEmpty ? nil : $0 }))
-                .help("Full path to the folder the command runs in. Leave blank to use Hey Computer's working folder.")
+                .help("Full path to the folder the command runs in. Leave blank to use Hey Mac's working folder.")
             TextField("Expected state (optional)", text: Binding(get: { command?.expectedState ?? "" }, set: { command?.expectedState = $0.isEmpty ? nil : $0 }))
                 .help("Require a successful JSON result with ok true and this exact state. Without it, only a successful exit is confirmed.")
             Toggle("Then select this output", isOn: Binding(get: { command?.thenSelectOutput == true }, set: { command?.thenSelectOutput = $0 }))
@@ -1626,15 +1626,15 @@ struct SpeakerDestinationCommandFields: View {
             Toggle(SpeakerModeProvider.scarlettRelayV1.title, isOn: Binding(
                 get: { command?.modeProvider == .scarlettRelayV1 },
                 set: { command?.provider = $0 ? SpeakerModeProvider.scarlettRelayV1.rawValue : nil }))
-                .help("Only for Scarlett to Headset Relay's relayctl. Hey Computer also runs it with status and stop. Spoken words are never added.")
+                .help("Only for Scarlett to Headset Relay's relayctl. Hey Mac also runs it with status and stop. Spoken words are never added.")
                 .accessibilityIdentifier("speakerDestinationModeProvider")
             // Describe relay cleanup only while its explicit binding is enabled.
             // Found and fixed by GPT-6.1 Sol.
             if command?.isEnabled == true, command?.modeProvider == .scarlettRelayV1 {
-                Text("Switching to another speaker stops the relay first. Hey Computer won't switch if the relay doesn't confirm it stopped.")
+                Text("Switching to another speaker stops the relay first. Hey Mac won't switch if the relay doesn't confirm it stopped.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text("This replaces output selection. Hey Computer won't switch devices if the command fails.")
+            Text("This replaces output selection. Hey Mac won't switch devices if the command fails.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -1708,8 +1708,8 @@ private extension PhraseSlot {
         case .playVideoPhrase: return "Resumes the browser video through Agent Flow."
         case .rewindVideoPhrase, .rewindFivePhrase, .rewindTenPhrase: return "Jumps back in the browser video through Agent Flow. Say a phrase followed by a number of seconds."
         case .pauseMusicPhrase: return "Presses the Mac’s Play/Pause key. If the current media is already paused, it can resume."
-        case .playMusicPhrase: return "Leaves Spotify or Apple Music playing when Hey Computer can check it. Otherwise, the Mac’s Play/Pause key can also pause playback."
-        case .switchAppPhrase, .openAppPhrase: return "Say a phrase followed by an app name. Hey Computer opens it or brings it forward."
+        case .playMusicPhrase: return "Leaves Spotify or Apple Music playing when Hey Mac can check it. Otherwise, the Mac’s Play/Pause key can also pause playback."
+        case .switchAppPhrase, .openAppPhrase: return "Say a phrase followed by an app name. Hey Mac opens it or brings it forward."
         case .switchInputPhrase: return "Switches the Mac microphone. Say a phrase followed by the name of a microphone you’ve added in this command’s settings. On its own, the phrase uses your command microphone or the choice in those settings. Speaker output stays the same."
         // OI-178/OI-186 (Chrome Zoom): drafted by Claude Sonnet per the product-copy guide's tooltip
         // rule, then checked against the zoom owner (GateModel.runZoom, ChromeZoomMath.range): an
@@ -1719,14 +1719,14 @@ private extension PhraseSlot {
         case .zoomOutPhrase: return "Sends Zoom Out to the app you’re using. With a number, it lowers Google Chrome’s zoom by that percent of its current zoom, through Agent Flow Bridge. In other apps, a number sends nothing. A result outside 25% to 500% does nothing. Numbers require the updated bridge."
         case .setZoomPhrase: return "Sets Google Chrome’s zoom to the percent you say, from 25 to 500, through Agent Flow Bridge. In other apps, nothing is sent. \(PhraseSlot.setZoomPhrase.historyHelp) Requires the updated bridge."
         case .showVoicePhrase: return "Opens the current Voice chat in Codex, or your last Voice chat if the call has ended."
-        case .showChatPhrase: return "Say a phrase followed by an approximate chat name. Hey Computer opens one clear match in Codex. Searches pinned chats by default; change the scope in the gear."
+        case .showChatPhrase: return "Say a phrase followed by an approximate chat name. Hey Mac opens one clear match in Codex. Searches pinned chats by default; change the scope in the gear."
         case .agentFlowPhrase: return "Starts dictation in Agent Flow. If it’s already recording, it keeps recording."
         case .stopAgentFlowPhrase: return "Stops the current Agent Flow recording, even if you started it with the mouse. If it’s idle, nothing starts."
         case .sendAgentFlowPhrase: return "Dictate to the selected Codex chat. Add “new chat” at the end to send it to a new chat instead. Wait for recording to start before you speak."
-        case .showTranscriptionPhrase: return "Brings Hey Computer to the front and scrolls Home to Live transcription. The transcript and your Voice call stay as they are."
+        case .showTranscriptionPhrase: return "Brings Hey Mac to the front and scrolls Home to Live transcription. The transcript and your Voice call stay as they are."
         case .codexWidthHalfPhrase, .codexWidePhrase: return "Resizes the Codex window on your chosen display, aligned to its right edge. Half uses 50% of usable width; Wide uses your saved size. Height and vertical position stay the same when they fit."
         case .setSpeedPhrase: return "Sets Standard, Fast or Ultrafast in the current Codex Voice chat through Model Bar. Model and reasoning stay the same. Codex may remember this speed for future chats. \(PhraseSlot.setSpeedPhrase.historyHelp)"
-        case .nextTrackPhrase: return "Presses Next Track once. If Spotify is playing, Hey Computer checks for a track change."
+        case .nextTrackPhrase: return "Presses Next Track once. If Spotify is playing, Hey Mac checks for a track change."
         case .backPhrase: return "Say “Go back” to send the standard Back mouse button, like Agentic Mouse. The active app decides how to handle it."
         case .forwardPhrase: return "Say “Go forward” or “Go forth” to send the standard Forward mouse button, like Agentic Mouse. The active app decides how to handle it."
         case .youtubeVolumePhrase: return "Sets the chosen YouTube player’s volume from 0 to 100 through Agent Flow. \(PhraseSlot.volumeChangeHelp) \(PhraseSlot.youtubeVolumePhrase.historyHelp) Playing, paused and mute states stay the same. Requires the updated bridge and extension."
@@ -1782,7 +1782,7 @@ private struct RepeatCountToggle: View {
         case PhraseSlot.setZoomPhrase.rawValue:
             return first + " Always include “times”, since a number alone is the zoom."
         case PhraseSlot.playMusicPhrase.rawValue:
-            return first + " Hey Computer checks each time. If it can’t read playback, another press can pause the music."
+            return first + " Hey Mac checks each time. If it can’t read playback, another press can pause the music."
         case PhraseSlot.pauseMusicPhrase.rawValue:
             return first + " Without a number, it runs once. Each run is another Play/Pause press, so an even number can leave playback as it was."
         default:
@@ -2129,11 +2129,11 @@ struct CommandPhrasesView: View {
                     if slots.contains(.switchAppPhrase) {
                         Button("App spellings…", systemImage: "textformat") { showingAppSpellings = true }
                             .accessibilityIdentifier("appSpellingsButton")
-                            .help("Edit other names Hey Computer accepts for each app.")
+                            .help("Edit other names Hey Mac accepts for each app.")
                     }
                     Button("Sound…", systemImage: "speaker.wave.2") { showingSound = true }
                         .accessibilityIdentifier("configureCommandSound")
-                        .help("Choose the sound Hey Computer plays for this command.")
+                        .help("Choose the sound Hey Mac plays for this command.")
                         .popover(isPresented: $showingSound) {
                             VStack(alignment: .leading, spacing: 10) {
                                 ForEach(listedSlots) { slot in
@@ -2358,7 +2358,7 @@ private struct AppSpellingsView: View {
                     .accessibilityIdentifier("appSpellingsClose")
                     .help(editing ? Self.finishEditingHelp : "Close the list of app names and spellings.")
             }
-            Text("Other names Hey Computer accepts for each app, for every app phrase. App names work unless excluded.")
+            Text("Other names Hey Mac accepts for each app, for every app phrase. App names work unless excluded.")
                 .font(.callout).foregroundStyle(.secondary)
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -2399,7 +2399,7 @@ private struct AppSpellingsView: View {
                 TextEditor(text: $draft).font(.body.monospaced()).frame(height: CGFloat(min(14, max(5, draft.components(separatedBy: .newlines).count))) * 20).border(.separator)
                     .accessibilityLabel(editingExclusions ? "Excluded names" : "App spellings")
                     .accessibilityIdentifier(editingExclusions ? "appNameExclusionEditor" : "appSpellingEditor")
-                    .help(editingExclusions ? "Spoken names Hey Computer won’t accept for this app, one per line." : "Other names for this app, one per line.")
+                    .help(editingExclusions ? "Spoken names Hey Mac won’t accept for this app, one per line." : "Other names for this app, one per line.")
                     .focused($editorFocused)
                 if let validation { Text(validation).font(.caption).foregroundStyle(.red).accessibilityIdentifier("appSpellingError") }
                 // An edit inside the sheet uses Save; Done closes the sheet.
@@ -2447,7 +2447,7 @@ private struct AppSpellingsView: View {
                     Button("Edit excluded names…", systemImage: "pencil") {
                         draft = excluded.joined(separator: "\n"); editingExclusions = true; editing = true; editorFocused = true
                     }.accessibilityIdentifier("appNameExclusionEdit")
-                        .help("Set spoken names Hey Computer won’t accept for this app.")
+                        .help("Set spoken names Hey Mac won’t accept for this app.")
                     if names.exclusionOverrides[app.id] != nil {
                         Button("Restore built-in excluded names", systemImage: "arrow.counterclockwise") { model.appNameSpellings.exclusionOverrides[app.id] = nil }
                             .accessibilityIdentifier("appNameExclusionRestore")
@@ -2713,7 +2713,7 @@ private extension AppUpdater {
     static let unavailableHelp = "Updates aren’t available in this build."
     var checkHelp: String {
         guard configured else { return Self.unavailableHelp }
-        return canCheck ? "Look for a newer version of Hey Computer." : "Wait for the updater to finish its current task."
+        return canCheck ? "Look for a newer version of Hey Mac." : "Wait for the updater to finish its current task."
     }
 }
 
@@ -2738,8 +2738,8 @@ struct UpdateSettingsSection: View {
                 Toggle("Restart automatically to install updates", isOn: $updater.automaticRestarts)
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier(AppUpdater.automaticRestartsKey)
-                    .help("Restart Hey Computer to install downloaded updates.")
-                Text("Turn off to install downloaded updates when you quit Hey Computer.")
+                    .help("Restart Hey Mac to install downloaded updates.")
+                Text("Turn off to install downloaded updates when you quit Hey Mac.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -2795,7 +2795,7 @@ struct SettingsView: View {
                 // date and time". The version row above stays byte-identical. — Claude Opus 5.5
                 LabeledContent("Last updated", value: InstalledBuildRecord.atLaunchText)
                     .accessibilityIdentifier("appLastUpdated")
-                    .help("When this build was installed on this Mac. Unavailable if Hey Computer could not confirm the minute it was installed.")
+                    .help("When this build was installed on this Mac. Unavailable if Hey Mac could not confirm the minute it was installed.")
             } header: {
                 HStack(spacing: 6) {
                     MenuBarIcon(enabled: true).accessibilityHidden(true)
@@ -2879,7 +2879,7 @@ struct SettingsView: View {
                     .disabled(model.speechCheckUnavailableReason != nil)
                     .accessibilityIdentifier("speechCheck")
                     .help(model.speechCheckUnavailableReason ?? "Check speech recognition with sample recordings. Listening pauses during the check.")
-                Text(model.speechCheckUnavailableReason ?? "Checks bundled recordings locally. Pauses Hey Computer listening during the check.")
+                Text(model.speechCheckUnavailableReason ?? "Checks bundled recordings locally. Pauses Hey Mac listening during the check.")
                     .font(.caption).foregroundStyle(.secondary)
                 if !model.speechCheckText.isEmpty {
                     Text(model.speechCheckText).textSelection(.enabled)
@@ -2922,12 +2922,12 @@ struct SettingsView: View {
                     .accessibilityIdentifier(AgentFlowRecording.intervalKey)
                     .help("Set the minimum time between Start and Stop in Agent Flow. Only the last request runs after the wait.")
                 }
-                Text("The first command runs straight away. If you say Start or Stop again during the wait, Hey Computer keeps only the last request.")
+                Text("The first command runs straight away. If you say Start or Stop again during the wait, Hey Mac keeps only the last request.")
                     .foregroundStyle(.secondary)
             }
             Section("Spotify", symbol: "music.note") { SpotifyVolumeSettings(model: model) }
             Section("Transcript Archive", symbol: "archivebox.fill") {
-                Toggle("Save transcripts", isOn: $model.saveTranscripts).accessibilityIdentifier("saveTranscripts").help("Save what Hey Computer hears as local JSON files. Audio isn’t saved.")
+                Toggle("Save transcripts", isOn: $model.saveTranscripts).accessibilityIdentifier("saveTranscripts").help("Save what Hey Mac hears as local JSON files. Audio isn’t saved.")
                 Text("Saves local recognition as JSON with rough phrase timestamps. May include background speech. Audio isn't saved.").foregroundStyle(.secondary)
                 Text(TranscriptArchive.directory.path).textSelection(.enabled).accessibilityIdentifier("transcriptArchivePath")
                 Text(TranscriptBackupConfiguration.message).foregroundStyle(.secondary)
@@ -2939,11 +2939,11 @@ struct SettingsView: View {
             Section("Appearance", symbol: "paintpalette.fill") {
                 Toggle("Dark theme", isOn: $model.darkTheme)
                     .accessibilityIdentifier("darkTheme")
-                    .help("Use a dark background in Hey Computer.")
+                    .help("Use a dark background in Hey Mac.")
                 WindowDisplaySettings()
                 Toggle("Bring Home forward when a phrase is heard", isOn: $model.bringHomeForward)
                     .accessibilityIdentifier("bringHomeForward")
-                    .help("Show Home in front when Hey Computer hears a phrase.")
+                    .help("Show Home in front when Hey Mac hears a phrase.")
                 LabeledContent("Zoom") {
                     HStack {
                         Button("−") { zoom.decrease() }.disabled(!zoom.canDecrease).accessibilityLabel("Zoom Out").help(zoom.decreaseHelp)
@@ -3063,7 +3063,7 @@ struct SpotifyPermissionButton: View {
         if volume.permissionRequired {
             Button("Allow Spotify control", systemImage: "lock.open") { volume.requestPermission() }
                 .accessibilityIdentifier(identifier)
-                .help("Ask macOS to let Hey Computer change Spotify’s volume.")
+                .help("Ask macOS to let Hey Mac change Spotify’s volume.")
         }
     }
 }
@@ -3076,7 +3076,7 @@ struct DiagnosticsView: View {
         Button("Show logs in Finder", systemImage: "folder") {
             NSWorkspace.shared.activateFileViewerSelecting([Diagnostics.shared.directory.appendingPathComponent("events.jsonl")])
         }.accessibilityIdentifier("showDiagnosticLogs")
-            .help("Show Hey Computer’s timing and error logs in Finder.")
+            .help("Show Hey Mac’s timing and error logs in Finder.")
         DisclosureGroup("Recent events", isExpanded: $showingRecent) {
             DiagnosticEventHistory(events: Diagnostics.recentEvents(in: recent))
         }
@@ -3153,7 +3153,7 @@ struct MicrophoneSettings: View {
                     if showsInfo || setupURL != nil {
                         VStack(spacing: 2) {
                             if showsInfo {
-                                CommandInfoButton(title: title, detail: "Choose the microphone Hey Computer uses to hear phrases. Choose the call microphone in Codex Voice.")
+                                CommandInfoButton(title: title, detail: "Choose the microphone Hey Mac uses to hear phrases. Choose the call microphone in Codex Voice.")
                             }
                             if let setupURL { RecommendedSetupStar(url: setupURL) }
                         }
@@ -3268,14 +3268,14 @@ struct MicrophonePriorityEditor: View {
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("microphonePriorityEnabled")
                     .help("Use the first connected microphone in this list.")
-                Text("When on, Hey Computer uses the first connected microphone below.")
+                Text("When on, Hey Mac uses the first connected microphone below.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding([.horizontal, .top], 20).padding(.bottom, 4)
             // The shared rows; Switch input pairings' fallback lists use the same view. — Claude Opus 5.5
             MicrophonePriorityList(entries: entries, devices: inputs.devices, addable: unlisted, activeUID: inputs.activePriorityUID,
-                                   emptyText: "Add microphones in the order Hey Computer should try them.",
+                                   emptyText: "Add microphones in the order Hey Mac should try them.",
                                    move: { inputs.movePriority(uid: $0, by: $1) }, remove: { inputs.removeFromPriority(uid: $0) },
                                    add: { inputs.addToPriority($0) }) {
                 systemDefaultRow
@@ -3325,13 +3325,13 @@ struct ResourceStatus: View {
 
 
 struct MenuView: View {
-    static let quitHelp = "Stop listening and quit Hey Computer. An active Voice call stays open."
+    static let quitHelp = "Stop listening and quit Hey Mac. An active Voice call stays open."
     @ObservedObject var model: GateModel
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         // Menu identity uses the same runtime bundle version as Home and Settings. — GPT-6.1 Sol
         Button(action: showHome) {
-            Label { Text("Hey Computer \(AppVersion.display)") } icon: { MenuBarIcon(enabled: true).accessibilityHidden(true) }
+            Label { Text("Hey Mac \(AppVersion.display)") } icon: { MenuBarIcon(enabled: true).accessibilityHidden(true) }
         }
             .accessibilityIdentifier("menuAppIdentity")
             .help("Show Home without changing listening or Voice.")
@@ -3355,7 +3355,7 @@ struct MenuView: View {
             .help("Open recent commands and their results in your text editor.")
         Button("Settings…", systemImage: "gearshape") { openWindow(id: "settings"); NSApp.activate(ignoringOtherApps: true) }
             .help(OpenSettingsButton.helpText)
-        Button("Quit Hey Computer", systemImage: "power") { model.quit() }
+        Button("Quit Hey Mac", systemImage: "power") { model.quit() }
             .help(Self.quitHelp)
     }
     // The top menu row opens Home without changing listener, call or recording state. — GPT-6.1 Sol

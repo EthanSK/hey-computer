@@ -23,7 +23,7 @@ spec = importlib.util.spec_from_file_location("display", Path(__file__).with_nam
 display = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(display)
 DOCS = Path(__file__).resolve().parents[1]
-FONT = DOCS / "hey-computer.otf"
+FONT = DOCS / "hey-mac.otf"
 
 
 class DisplayTests(unittest.TestCase):

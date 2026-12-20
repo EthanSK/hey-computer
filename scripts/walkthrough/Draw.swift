@@ -129,7 +129,7 @@ func frame(_ index:Int,_ n:Int,_ time:Double) {
         ctx.restoreGState()
     }
     ctx.draw(logo,in:rect(91,62,87,87))
-    line("Hey Computer",189,82,37,.bold,ink,kern:-0.7)
+    line("Hey Mac",189,82,37,.bold,ink,kern:-0.7)
     wave(95,724,time,0.48 + 0.65*levels[Int((time*24).rounded())])
     ctx.saveGState()
     ctx.setAlpha(fade)
