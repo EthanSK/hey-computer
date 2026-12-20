@@ -123,7 +123,7 @@ private final class RecordingPhraseDefaults: UserDefaults {
             check(saved.dictionary(forKey:"phraseDictionaries") as? [String:[String]] == ["agentFlowPhrase":["Record dictation"],"unrelated":["Agent Flow"]], "Keep unrelated spellings")
         }
         let groups = PhraseSlot.settingsGroups(PhraseSlot.desktopSlots)
-        check(groups == [[.outputVolumePhrase], [.switchAppPhrase, .openAppPhrase], [.switchInputPhrase], [.zoomInPhrase], [.zoomOutPhrase], [.setZoomPhrase], [.showVoicePhrase], [.backPhrase], [.forwardPhrase], [.setSpeedPhrase], [.showTranscriptionPhrase], [.codexWidthHalfPhrase, .codexWidePhrase], [.showChatPhrase], [.agentFlowPhrase], [.stopAgentFlowPhrase], [.sendAgentFlowPhrase]], "App and Width keep their shared panels; Switch input, Show chat and Agent Flow have their own")
+        check(groups == [[.outputVolumePhrase], [.switchAppPhrase, .openAppPhrase], [.switchInputPhrase], [.zoomInPhrase], [.zoomOutPhrase], [.setZoomPhrase], [.showVoicePhrase], [.backPhrase], [.forwardPhrase], [.setSpeedPhrase], [.showTranscriptionPhrase], [.codexWidthHalfPhrase, .codexWidePhrase], [.showChatPhrase], [.agentFlowPhrase], [.stopAgentFlowPhrase], [.sendAgentFlowPhrase], [.leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase]], "App switching, legacy width and window sizing each keep one panel")
         let settingsGroups = PhraseSlot.settingsGroups(PhraseSlot.allCases)
         check(Set(settingsGroups.flatMap { $0 }) == Set(PhraseSlot.allCases)
               && settingsGroups.flatMap { $0 }.count == PhraseSlot.allCases.count,
