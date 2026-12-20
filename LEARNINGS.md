@@ -1,5 +1,11 @@
 # Hey Computer engineering notes
 
+## 20 December 2026 — Check the actual release failure before pushing
+
+The hosted Xcode 26.6 compiler timed out on an inferred arithmetic expression in a test that compiled locally on 27.3. Use explicit sample types for complex audio fixtures. Run the full command and control checks on the final inputs and check which Xcode actually built them. A local pass cannot prove another compiler accepts the code.
+
+Apple timestamp failures can occur on a single nested signature. A network interruption after a notarization upload can also fail the status read. Keep the retry on that component or on the existing submission ID. Cover both with injected failures in `scripts/test-release.py`. Never retry an uncertain upload, relax verification or publish again to fix a download error.
+
 ## 20 December 2026 — Test playback arriving after the microphone
 
 Test negative callback skew as well as a delayed speaker. With a short acoustic path, a Mac reference 8–32 ms behind the mic produced repeated pauses during recorded dialogue alone. Give it one analysis hop to catch up before comparing, outside recognition. Never use stale history as evidence of a nearby voice. This reproduction does not identify the sound in a particular room.

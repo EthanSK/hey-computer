@@ -30,6 +30,54 @@ versions = load("release_version", "prepare-release.py")
 feeds = load("release_feed", "create-appcast.py")
 
 
+apple = load("apple_signing", "apple-signing.py")
+
+
+class AppleSigning(unittest.TestCase):
+    submission = "ab42336e-8cf9-4329-8dae-37aa12226221"
+    options = ["--keychain", "Temporary chain", "--keychain-profile", "Profile"]
+    signing = ["--force", "--options", "runtime", "--timestamp", "--sign", "Fixture", "Test.app"]
+
+    @staticmethod
+    def result(output="", error=""):
+        return subprocess.CompletedProcess([], int(bool(error)), output, error)
+
+    def test_timestamp_retries_only_one_identical_staged_component(self):
+        unavailable = self.result(error="Test.app: The timestamp service is not available.\n")
+        with patch.object(apple.subprocess, "run", side_effect=[unavailable, self.result()]) as run:
+            apple.sign(self.signing)
+            self.assertEqual([c.args[0] for c in run.call_args_list], [["codesign", *self.signing]] * 2)
+        for failure, expected in [(unavailable, 2), (self.result(error="invalid identity"), 1)]:
+            with patch.object(apple.subprocess, "run", return_value=failure) as run:
+                with self.assertRaises(SystemExit):
+                    apple.sign(self.signing)
+                self.assertEqual(run.call_count, expected)
+
+    def test_offline_during_wait_resumes_the_same_upload(self):
+        upload = self.result(json.dumps({"id": self.submission}))
+        offline = self.result(error="Error: HTTPError(error: Error Domain=NSURLErrorDomain Code=-1009)")
+        accepted = {"id": self.submission, "status": "Accepted"}
+        with patch.object(apple.subprocess, "run", side_effect=[upload, offline, self.result(json.dumps(accepted))]) as run:
+            self.assertEqual(apple.notarize("Test.zip", self.options), accepted)
+            common = [*self.options, "--output-format", "json"]
+            self.assertEqual([c.args[0] for c in run.call_args_list],
+                             [["xcrun", "notarytool", "submit", "Test.zip", *common]] +
+                             [["xcrun", "notarytool", "wait", self.submission, *common]] * 2)
+
+    def test_failed_or_ambiguous_notarization_stays_failed(self):
+        upload = self.result(json.dumps({"id": self.submission}))
+        offline = self.result(error="NSURLErrorDomain Code=-1009")
+        denied = self.result(error="HTTP status code: 401")
+        wrong = self.result(json.dumps({"id": "00000000-0000-4000-8000-000000000000", "status": "Accepted"}))
+        rejected = self.result(json.dumps({"id": self.submission, "status": "Invalid"}))
+        for responses in ([offline], [upload, denied], [upload, wrong], [upload, rejected], [upload, offline, offline]):
+            with self.subTest(responses=responses), patch.object(apple.subprocess, "run", side_effect=responses) as run:
+                with self.assertRaises(SystemExit):
+                    apple.notarize("Test.zip", self.options)
+                self.assertEqual(run.call_count, len(responses))
+                self.assertEqual(sum(c.args[0][2] == "submit" for c in run.call_args_list), 1)
+
+
 class Releases(unittest.TestCase):
     def published_download_commands(self) -> list[list[str]]:
         # Exercise both real workflow curl invocations; never a separate download helper. — GPT-6.1 Sol

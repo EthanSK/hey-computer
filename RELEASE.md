@@ -4,6 +4,12 @@ Ethan’s authorized local updates follow the local-first rule in [the Hey Compu
 
 Runtime changes pushed to `main` start the Release workflow on a GitHub-hosted Apple Silicon runner. Website/reference-only changes to the explicitly excluded paths do not ship an unchanged app; Pages still publishes the website. A manual dispatch remains available. Bundled resources, scripts, tests and workflow changes still trigger a release. The job tests, builds, verifies the Developer ID signature and microphone entitlement, notarises and staples the app, and signs the final ZIP for Sparkle. GitHub Actions transfers that package as an artifact, then a GitHub-hosted runner publishes the immutable release and verifies its downloadable bytes. The artifact contains only the signed public package and its release metadata. Signing private keys are provisioned separately as encrypted Actions secrets and never included in that artifact.
 
+## Before pushing
+
+Run `zsh scripts/test.sh`, `zsh scripts/test-command-regressions.sh` and `zsh scripts/test-control-integration.sh` serially on the final inputs. Compare the installed Xcode with the pin in the Release workflow. Read any failed job and verify the correction locally before pushing. For signing changes, `python3 scripts/test-release.py` exercises the Apple failures offline.
+
+The signing helper can retry an unavailable timestamp once with the same arguments. It submits an archive only once. After Apple returns the ID, a transient connection failure during status polling can resume once for that exact ID. Publication still requires acceptance, stapling and the signed update checks.
+
 ## Hosted signing setup
 
 The Release workflow uses a disposable GitHub-hosted Apple Silicon Mac. It builds and tests the selected source, imports signing material into a temporary Keychain, requests Apple notarization, and publishes through the job's scoped GitHub token.

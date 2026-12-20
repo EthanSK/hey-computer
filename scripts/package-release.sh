@@ -28,8 +28,7 @@ keychain_args=()
 if [[ -n "${NOTARY_KEYCHAIN:-}" ]]; then
   keychain_args=(--keychain "$NOTARY_KEYCHAIN")
 fi
-xcrun notarytool submit "$zip_path" "${keychain_args[@]}" --keychain-profile "$profile" --wait --output-format json > "$build_dir/notarization.json"
-python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["status"] == "Accepted", "Notarization was not accepted"' "$build_dir/notarization.json"
+python3 scripts/apple-signing.py notarize "$zip_path" "${keychain_args[@]}" --keychain-profile "$profile" > "$build_dir/notarization.json"
 # Accepted submissions can take a little longer to propagate to the ticket service.
 for attempt in {1..6}; do
   if xcrun stapler staple "$app"; then break; fi

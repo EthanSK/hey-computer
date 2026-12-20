@@ -139,10 +139,10 @@ if [[ -n "$identity" ]]; then
       "$app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc" \
       "$app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc" \
       "$app/Contents/Frameworks/Sparkle.framework"; do
-    codesign --force --options runtime --timestamp --sign "$identity" "$component"
+    python3 scripts/apple-signing.py sign --force --options runtime --timestamp --sign "$identity" "$component"
   done
-  codesign --force --options runtime --timestamp --sign "$identity" --identifier com.ethansk.HeyChat "$app/Contents/Helpers/$worker_name"
-  codesign --force --options runtime --timestamp --sign "$identity" --identifier com.ethansk.HeyChat --entitlements Resources/HelloChat.entitlements "$app"
+  python3 scripts/apple-signing.py sign --force --options runtime --timestamp --sign "$identity" --identifier com.ethansk.HeyChat "$app/Contents/Helpers/$worker_name"
+  python3 scripts/apple-signing.py sign --force --options runtime --timestamp --sign "$identity" --identifier com.ethansk.HeyChat --entitlements Resources/HelloChat.entitlements "$app"
 else
   for component in "$app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" \
       "$app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app" \
