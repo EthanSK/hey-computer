@@ -6,6 +6,22 @@ Runtime changes pushed to `main` start the Release workflow on a GitHub-hosted A
 
 ## Before pushing
 
+Check for a Release already running on `main` before pushing, including a website or workflow change that skips Release. Work on the changes locally while the release runs. If this check reports an active run, follow its link, check the outcome and repeat the check before pushing. Confirm the remote commit is still the one you reviewed.
+
+```bash
+set -euo pipefail
+gh api --paginate --slurp 'repos/EthanSK/hey-mac/actions/workflows/release.yml/runs?branch=main&per_page=100' |
+  jq -er '
+    [.[].workflow_runs[]] as $runs |
+    if ($runs | length) == 0 then error("No Release history returned")
+    else [$runs[] | select(.status != "completed") | .html_url] as $active |
+      if ($active | length) == 0 then "No active release"
+      else error("Release still active. Check " + ($active | join(", "))) end
+    end'
+```
+
+A site workflow edit moved `main` while [the 1.11.117 build](https://github.com/EthanSK/hey-mac/actions/runs/50576983031) was being signed. GitHub then refused to create the draft for the earlier commit. On a draft failure, check the tag, draft, uploaded artifacts and latest release first. If none were created for that version, compare the new tip with the tested source, repeat affected checks and run Release once from the verified tip. Keep the signed package, source receipt and tag tied to the same commit.
+
 Run `zsh scripts/test.sh`, `zsh scripts/test-command-regressions.sh` and `zsh scripts/test-control-integration.sh` serially on the final inputs. Compare the installed Xcode with the pin in the Release workflow. Read any failed job and verify the correction locally before pushing. For signing changes, `python3 scripts/test-release.py` exercises the Apple failures offline.
 
 The signing helper can retry an unavailable timestamp once with the same arguments. It submits an archive only once. After Apple returns the ID, a transient connection failure during status polling can resume once for that exact ID. Publication still requires acceptance, stapling and the signed update checks.
