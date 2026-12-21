@@ -2172,7 +2172,10 @@ private extension SpokenCommandJournal.Phase {
     private func updateVideoSpeech() {
         // Ethan's “voice” here means speaking into the command mic. The
         // Codex call and its mute switch don't own that microphone.
-        videoSpeech.follow(listener, listening: enabled && detectionRunning && !checkingSpeech && !quitting,
+        // Recognition can restart mid-sentence while listening stays on. That
+        // is not the end of Ethan's speech. Found and fixed by Claude Opus 5.6.
+        let available = enabled && !checkingSpeech && !quitting
+        videoSpeech.follow(listener, listening: available && detectionRunning, recovering: available && !detectionRunning,
                            enabled: pauseVideoDuringVoice, hasVideoCommand: hasVideoCommand,
                            reduce: reduceMacAudioDuringVoice,
                            replyCall: pauseVideoDuringCodexReplies && !quitting ? videoReplyGate.callIdentifier : nil,

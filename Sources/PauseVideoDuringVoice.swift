@@ -65,19 +65,29 @@ import Foundation
     private var evidence = VideoSpeechDecision()
     private var generation = UUID()
     private var running = false
+    // “Keep spoken command recognition separate.” A decoder reset used to play
+    // the video while Ethan was still speaking. The mic check now carries on
+    // through a reset. It stops after this long without any mic buffers.
+    // Found and fixed by Claude Opus 5.6.
+    nonisolated static let recoverySeconds = 2.0
+    private let recoverySeconds: Double
+    private var recovery: Task<Void, Never>?
+    private var lastFrame = 0.0
     var onSpeech: ((Bool) -> Void)?
     private var speaking = false {
         didSet { if oldValue != speaking { onSpeech?(speaking) } }
     }
 
     init(bridge: NotificationReplyVideoHolding? = nil, reference: VideoSpeechReference? = nil,
+         recoverySeconds: Double = PauseVideoDuringVoice.recoverySeconds,
          replyReader: @escaping () -> any VideoReplyReading = { VideoReplyAudio() }) {
         worker = VideoSpeechWorker(reference: reference)
         suppliedBridge = bridge
+        self.recoverySeconds = recoverySeconds
         self.replyReader = replyReader
     }
 
-    deinit { replyTask?.cancel() }
+    deinit { replyTask?.cancel(); recovery?.cancel() }
 
     private func followReplies(_ identifier: String?, uncertain: Bool) {
         if uncertain {
@@ -135,17 +145,48 @@ import Foundation
 
     // Follow the one live command listener, even outside Codex Voice.
     // Switching the graph on or off never starts or stops a microphone. — GPT-6.3 Astra
-    func follow(_ listener: SpeechListener, listening: Bool, enabled: Bool,
+    // `recovering` means Ethan still has listening on and only recognition is
+    // restarting. Anything he turns off stops here at once. Found and fixed by Claude Opus 5.6.
+    func follow(_ listener: SpeechListener, listening: Bool, recovering: Bool = false, enabled: Bool,
                 hasVideoCommand: Bool, reduce: Bool, replyCall: String? = nil, uncertainCall: Bool = false,
                 quietMilliseconds: Int = VideoSpeechDetector.defaultQuietMilliseconds) {
         self.quietMilliseconds = quietMilliseconds
         followReplies(hasVideoCommand ? replyCall : nil, uncertain: hasVideoCommand && uncertainCall)
         defer { reconcile() }
+        let continuing = recovering && running
         let inactive: String?
         if !enabled { inactive = "Pause video while speaking is off" }
         else if !hasVideoCommand { inactive = "Turn on a video command in Agent Flow Bridge" }
-        else if !listening { inactive = "Waiting for the command microphone" }
+        else if !listening && !continuing { inactive = Self.waitingForMicrophone }
         else { inactive = nil }
+        if inactive == nil, !listening { awaitRecovery(listener) }
+        else { recovery?.cancel(); recovery = nil }
+        update(listener, inactive: inactive, reduce: reduce)
+    }
+
+    private static let waitingForMicrophone = "Waiting for the command microphone"
+
+    // Mic buffers show that capture survived the reset. Without them, release
+    // the video as before, only after a short wait. Found and fixed by Claude Opus 5.6.
+    private func awaitRecovery(_ listener: SpeechListener) {
+        guard recovery == nil else { return }
+        let limit = recoverySeconds
+        recovery = Task { [weak self, weak listener] in
+            var wait = limit
+            while true {
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                guard !Task.isCancelled, let self, let listener else { return }
+                let age = ProcessInfo.processInfo.systemUptime - self.lastFrame
+                if age < limit { wait = limit - age; continue }
+                self.recovery = nil
+                self.update(listener, inactive: Self.waitingForMicrophone, reduce: self.reducing)
+                self.reconcile()
+                return
+            }
+        }
+    }
+
+    private func update(_ listener: SpeechListener, inactive: String?, reduce: Bool) {
         let active = inactive == nil
         guard running != active || monitor.reducing != reduce || monitor.inactiveReason != inactive else { return }
         generation = UUID()
@@ -174,6 +215,7 @@ import Foundation
 
     private func receive(_ frame: AVAudioPCMBuffer, at time: Double, gap: Bool) {
         guard running else { return }
+        lastFrame = time
         if gap { generation = UUID(); evidence.interrupt(at: time); speaking = false; monitor.unavailable() }
         let token = generation
         // The mic can arrive before its matching playback callback. Comparing
@@ -231,7 +273,9 @@ private final class VideoSpeechWorker: @unchecked Sendable {
     private var reducing = true
     private let suppliedReference: VideoSpeechReference?
     private var tap: VideoSpeechTap?
-    private var attempted = false
+    private var opensTap = false
+    private var upkeep = VideoReferenceUpkeep()
+    private var reportedUnavailable = false
     private var referenceGeneration: UInt64?
 
     init(reference: VideoSpeechReference?) {
@@ -250,8 +294,31 @@ private final class VideoSpeechWorker: @unchecked Sendable {
             detector = VideoSpeechDetector()
             reset()
             self.reducing = reducing
-            attempted = !active || !reducing || suppliedReference != nil
+            opensTap = active && reducing && suppliedReference == nil
+            upkeep = VideoReferenceUpkeep()
+            reportedUnavailable = false
         }
+    }
+    // Called only for a real live mic frame. Neither a preference read nor a
+    // recognition fixture opens a tap. An existing turn survives a new tap:
+    // its fresh history can still show that Ethan stopped.
+    // Found by Claude Opus 5.6 and GPT-6.3 Astra. Fixed by Claude Opus 5.6.
+    private func keepTapOpen() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard opensTap, upkeep.due(at: now) else { return }
+        let route = VideoSpeechTap.outputRoute()
+        guard upkeep.needsTap(route: route, heardAt: tap?.reference.heardAt ?? 0, at: now) else { return }
+        tap = nil
+        referenceGeneration = nil
+        let input = VideoSpeechTap()
+        if input.start(.mac) {
+            tap = input
+            detector.outputDelay = VideoSpeechTap.outputDelay()
+        } else if !reportedUnavailable {
+            reportedUnavailable = true
+            Diagnostics.shared.record("voice.video.reference_unavailable")
+        }
+        upkeep.opened(tap != nil, route: route, at: ProcessInfo.processInfo.systemUptime)
     }
     private func reset() {
         mic.removeAll(keepingCapacity: true)
@@ -270,19 +337,10 @@ private final class VideoSpeechWorker: @unchecked Sendable {
                 Task { @MainActor in result(nil) }
                 return
             }
-            // Open the reference only upon receiving a real live mic frame.
-            // Neither a preference read nor a recognition fixture opens a tap.
-            if !attempted {
-                attempted = true
-                let input = VideoSpeechTap()
-                if input.start(.mac) {
-                    tap = input
-                    detector.outputDelay = VideoSpeechTap.outputDelay()
-                } else { Diagnostics.shared.record("voice.video.reference_unavailable") }
-            }
+            keepTapOpen()
             let source = suppliedReference ?? tap?.reference
-            let reference: (left: [Float], right: [Float], generation: UInt64)? = reducing
-                ? source?.snapshot(finishingTurn: hasOwner && detector.speaking, covering: time) : ([], [], 0)
+            let reference: (left: [Float], right: [Float], generation: UInt64, end: Double)? = reducing
+                ? source?.snapshot(finishingTurn: hasOwner && detector.speaking, covering: time) : ([], [], 0, time)
             if gap || time - last > 0.30 || rate != hz || (referenceGeneration == nil) != (reference == nil) {
                 reset()
             } else if referenceGeneration != reference?.generation {
@@ -302,7 +360,9 @@ private final class VideoSpeechWorker: @unchecked Sendable {
                 mic.append(v)
                 if mic.count == VideoSpeechDetector.window {
                     if let reference {
-                        let speech = detector.observe(mic, left: reference.left, right: reference.right)
+                        let after = reference.end - time + Double(Int(buffer.frameLength) - 1 - i) / hz
+                        let speech = detector.observe(mic, left: reference.left, right: reference.right,
+                                                      behind: Int((after * Double(VideoSpeechDetector.rate)).rounded()))
                         value = Observation(levels: detector.levels, speaking: speech,
                                             local: detector.nearbyFrame || value?.local == true)
                     } else {

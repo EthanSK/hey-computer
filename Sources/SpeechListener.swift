@@ -87,7 +87,9 @@ import CoreAudio
     @discardableResult func commandFixtureFeed(_ buffer: AVAudioPCMBuffer) -> UInt64? {
         guard liveFixtureActive, let continuation else { return nil }
         let mark = captureCursor.capture()
-        continuation.yield(Frame(buffer: buffer, sequence: mark.sequence, capturedAt: mark.capturedAt, audioEnd: nil))
+        let frame = Frame(buffer: buffer, sequence: mark.sequence, capturedAt: mark.capturedAt, audioEnd: nil)
+        videoFeed?.yield(frame)
+        continuation.yield(frame)
         return mark.sequence
     }
     var commandFixtureRecoveringStaleAudio: Bool { recoveringStaleAudio }
@@ -342,6 +344,26 @@ import CoreAudio
         let capturedAt: Double
         let audioEnd: Double?
     }
+    // Ethan's “pause a playing video quickly” must not wait on recognition.
+    // Keep the owned buffers in order, even when the decoder is busy. Bound
+    // the independent queue and signal a real gap if the UI falls behind.
+    // Found by Claude Opus 5.6. Fixed by Claude Opus 5.6 and GPT-6.3 Astra.
+    private var videoFeed: AsyncStream<Frame>.Continuation?
+    private func startVideoFeed(_ token: UUID) -> AsyncStream<Frame>.Continuation {
+        videoFeed?.finish()
+        let (stream, feed) = AsyncStream<Frame>.makeStream(bufferingPolicy: .bufferingNewest(8))
+        videoFeed = feed
+        Task { @MainActor [weak self] in
+            var expected: UInt64?
+            for await frame in stream {
+                guard let self, self.session == token else { break }
+                let gap = expected.map { frame.sequence != $0 } ?? false
+                expected = frame.sequence &+ 1
+                self.onLiveMicrophone?(frame.buffer, frame.capturedAt, gap)
+            }
+        }
+        return feed
+    }
     private var continuation: AsyncStream<Frame>.Continuation?
     private var session = UUID()
     // Recognition resets keep this physical capture identity; a real restart changes it.
@@ -554,12 +576,16 @@ import CoreAudio
         let capacity = capture == nil ? 12 : SpeechContinuity.liveBufferCount(sampleRate: format.sampleRate)
         let (stream, continuation) = AsyncStream<Frame>.makeStream(bufferingPolicy: .bufferingNewest(capacity))
         self.continuation = continuation
+#if DEBUG
+        if liveFixture != nil { _ = startVideoFeed(token) }
+#endif
         var reportedBufferFormat = false
         let captureDiagnostics = diagnostics
         if let capture {
             // Runs on Core Audio's input thread with an owned buffer, like the
             // former engine tap: it touches only the stream, these counters
             // and main-actor hops.
+            let shareLive = startVideoFeed(token)
             let deliver: (AVAudioPCMBuffer) -> Void = { buffer in
                 if !reportedBufferFormat {
                     reportedBufferFormat = true
@@ -569,7 +595,9 @@ import CoreAudio
                 }
                 guard let mono = SpeechPCM.mono(buffer) else { return }
                 guard let mark = captureCursor.captureIfOpen() else { return }
-                continuation.yield(Frame(buffer: mono, sequence: mark.sequence, capturedAt: mark.capturedAt, audioEnd: nil))
+                let frame = Frame(buffer: mono, sequence: mark.sequence, capturedAt: mark.capturedAt, audioEnd: nil)
+                shareLive.yield(frame)
+                continuation.yield(frame)
             }
             if self.capture === capture {
                 capture.recognition.enable(deliver)
@@ -621,7 +649,6 @@ import CoreAudio
                         continue
                     }
                     let gap = admission.audioGap, boundaryReset = admission.contextReset
-                    if frame.audioEnd == nil { self.onLiveMicrophone?(frame.buffer, frame.capturedAt, gap) }
                     let noiseChanged = noiseRevision != self.inputNoiseReductionRevision
                     if noiseChanged {
                         noiseRevision = self.inputNoiseReductionRevision
@@ -997,6 +1024,7 @@ import CoreAudio
         recordingProducer?.cancel(); recordingProducer = nil
         // Disposes the unit, ending its input callbacks before the stream finishes.
         capture?.stop(); capture = nil
+        videoFeed?.finish(); videoFeed = nil
         continuation?.finish(); continuation = nil
         let old = processing
         processing = nil; old?.cancel()

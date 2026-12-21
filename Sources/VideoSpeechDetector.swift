@@ -25,6 +25,7 @@ struct VideoSpeechDetector {
     private(set) var levels = VideoSpeechLevels()
     private(set) var nearbyFrame = false
     // Delay in 8 kHz samples. The waveform always wins over the hardware hint.
+    // This is the speaker path alone, without the window's place in its buffer.
     var outputDelay = 0
     private(set) var measuredDelay: Int?
     private var noise = NoiseFloor()
@@ -48,7 +49,14 @@ struct VideoSpeechDetector {
     // Count only observed audio. A gap in either stream is never evidence
     // of silence. Each source counts the same quiet window in parallel.
     // — GPT-6.3 Astra
-    mutating func observe(_ mic: [Float], left: [Float], right: [Float]) -> Bool {
+    //
+    // `behind` is how many samples this window ends before the reference does.
+    // A 16 kHz mic delivers 256 ms at once, so its first window is that much
+    // older than its last. Counting that as speaker delay moved the search by
+    // more than its own range on each new buffer. It then searched all three
+    // seconds and could treat Mac dialogue as another voice “far from the last
+    // confirmed speaker delay”. Found and fixed by Claude Opus 5.6.
+    mutating func observe(_ mic: [Float], left: [Float], right: [Float], behind: Int = 0) -> Bool {
         guard mic.count == Self.window, right.count == left.count,
               left.isEmpty || (Self.minimumHistory...Self.history).contains(left.count) else { return speaking }
         let power = PlaybackProjection.energy(mic, mic.indices)
@@ -68,12 +76,12 @@ struct VideoSpeechDetector {
                         back: 1000, ahead: 1000, paths: 6, minimum: 0.095, floor: 0.060
                     ) else { return nil }
                     let remaining = PlaybackProjection.energy(match.rest, match.rest.indices)
-                    return (match.rest, remaining, last - match.index)
+                    return (match.rest, remaining, last - match.index - behind)
                 }
                 // Try the last good delay or the device estimate first. Only
                 // trust it while playback explains at least 90% of the energy.
                 let radius = Self.rate / 8
-                let center = last - min(max(0, measuredDelay ?? outputDelay), last)
+                let center = last - min(max(0, (measuredDelay ?? outputDelay) + behind), last)
                 let nearby = max(0, center - radius)...min(last, center + radius)
                 let limit = power * 0.10
                 var match = fit(nearby)

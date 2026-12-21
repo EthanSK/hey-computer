@@ -193,9 +193,11 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         let bridge = Bridge(), reference = VideoSpeechReference()
         let listener = SpeechListener(diagnostics: nil)
         let source = ReplySource()
-        let video = PauseVideoDuringVoice(bridge: bridge, reference: reference, replyReader: { source })
-        func follow(listening: Bool = true, enabled: Bool = true, command: Bool = true, reply: String? = nil) {
-            video.follow(listener, listening: listening, enabled: enabled,
+        let video = PauseVideoDuringVoice(bridge: bridge, reference: reference, recoverySeconds: 1,
+                                          replyReader: { source })
+        func follow(listening: Bool = true, recovering: Bool = false, enabled: Bool = true, command: Bool = true,
+                    reply: String? = nil) {
+            video.follow(listener, listening: listening, recovering: recovering, enabled: enabled,
                          hasVideoCommand: command, reduce: true, replyCall: reply)
         }
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
@@ -282,10 +284,94 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         XCTAssertEqual(bridge.releases, bridge.acquisitions)
         for _ in 0..<3 { try await feed(voice: true, playback: true) }
         XCTAssertEqual(bridge.acquisitions.count, 3)
+        // Recognition restarts while the mic still hears Ethan. Keep the same
+        // hold for as long as buffers arrive, here past the one second limit.
+        // — Claude Opus 5.6
+        follow(listening: false, recovering: true)
+        XCTAssertNotNil(listener.onLiveMicrophone)
+        for _ in 0..<10 { try await feed(voice: true, playback: true) }
+        follow()
+        try await feed(voice: true, playback: true)
+        XCTAssertEqual(bridge.acquisitions.count, 3)
+        XCTAssertEqual(bridge.releases.count, 2)
+        // A mic that stops delivering cannot keep the video paused.
+        follow(listening: false, recovering: true)
+        XCTAssertEqual(bridge.releases.count, 2)
+        for _ in 0..<60 where listener.onLiveMicrophone != nil { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNil(listener.onLiveMicrophone)
+        XCTAssertEqual(bridge.releases, bridge.acquisitions)
+        follow(listening: false, recovering: true)
+        XCTAssertNil(listener.onLiveMicrophone, "Recovery alone never starts the check")
+        follow()
+        for _ in 0..<4 { try await feed(voice: false, playback: true, late: true) }
+        for _ in 0..<3 { try await feed(voice: true, playback: true) }
+        XCTAssertEqual(bridge.acquisitions.count, 4)
         follow(listening: false)
         XCTAssertNil(listener.onLiveMicrophone)
         XCTAssertEqual(bridge.releases, bridge.acquisitions)
         XCTAssertTrue(video.monitor.points.isEmpty)
+    }
+
+    // A comparison copies the history under the same lock as the Mac audio
+    // callback. Those callbacks must be late, never lost. — Claude Opus 5.6
+    func testACallbackDuringAComparisonKeepsThePlaybackHistory() {
+        let gate = NSLock()
+        let busy = VideoSpeechReference(lock: gate), free = VideoSpeechReference()
+        func send(_ block: Int, to reference: VideoSpeechReference) {
+            let samples = (0..<480).flatMap { i -> [Float] in
+                let t = Double(block * 480 + i) / 48000
+                return [Float(0.2 * sin(2800*t)), Float(0.1 * cos(5100*t))]
+            }
+            samples.withUnsafeBytes { bytes in
+                var input = AudioBufferList(mNumberBuffers: 1,
+                    mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(bytes.count),
+                                          mData: UnsafeMutableRawPointer(mutating: bytes.baseAddress)))
+                reference.receive(&input, rate: 48000)
+            }
+        }
+        for block in 0..<31 {
+            send(block, to: free)
+            let comparing = block % 5 > 2
+            if comparing { gate.lock() }
+            send(block, to: busy)
+            if comparing { gate.unlock() }
+        }
+        let expected = free.snapshot(), kept = busy.snapshot()
+        XCTAssertEqual(expected?.left.count, 31 * 80)
+        XCTAssertEqual(kept?.left, expected?.left)
+        XCTAssertEqual(kept?.right, expected?.right)
+        XCTAssertEqual(kept?.generation, expected?.generation)
+        // Audio that really went missing still restarts the history, even if
+        // the next callback has to wait for a comparison.
+        var missing = AudioBufferList()
+        busy.receive(&missing, rate: 48000)
+        gate.lock()
+        send(31, to: busy)
+        gate.unlock()
+        for block in 32..<41 { send(block, to: busy) }
+        let restarted = busy.snapshot()
+        XCTAssertEqual(restarted?.left.count, 10 * 80)
+        XCTAssertEqual(restarted?.generation, expected.map { $0.generation + 1 })
+    }
+
+    func testMacAudioTapReopensForANewRouteOrStallButNotForSilence() {
+        typealias Route = VideoReferenceUpkeep.Route
+        let desk = Route(device: 4, rate: 48000)
+        var upkeep = VideoReferenceUpkeep()
+        XCTAssertTrue(upkeep.due(at: 10))
+        XCTAssertTrue(upkeep.needsTap(route: desk, heardAt: 0, at: 10))
+        upkeep.opened(false, route: desk, at: 10)
+        XCTAssertFalse(upkeep.due(at: 11.5))
+        XCTAssertTrue(upkeep.due(at: 12))
+        XCTAssertTrue(upkeep.needsTap(route: desk, heardAt: 0, at: 12), "Try a failed tap again")
+        upkeep.opened(true, route: desk, at: 12)
+        XCTAssertFalse(upkeep.due(at: 12.5))
+        XCTAssertFalse(upkeep.needsTap(route: desk, heardAt: 0, at: 60), "No callback yet")
+        XCTAssertFalse(upkeep.needsTap(route: desk, heardAt: 59.9, at: 60))
+        XCTAssertFalse(upkeep.needsTap(route: nil, heardAt: 59.9, at: 60), "Between two devices")
+        XCTAssertTrue(upkeep.needsTap(route: Route(device: 9, rate: 48000), heardAt: 59.9, at: 60))
+        XCTAssertTrue(upkeep.needsTap(route: Route(device: 4, rate: 24000), heardAt: 59.9, at: 60))
+        XCTAssertTrue(upkeep.needsTap(route: desk, heardAt: 58.5, at: 60), "Callbacks stopped")
     }
 
     @MainActor func testContinuousSpeechDoesNotRetakeManualControl() async {
@@ -499,6 +585,14 @@ final class PauseVideoDuringVoiceTests: XCTestCase {
         }
         d.discontinuity()
         XCTAssertNil(d.measuredDelay)
+        // Two 256 ms buffers from a 16 kHz mic. Each window has its own age,
+        // while the speaker stays at one delay. — Claude Opus 5.6
+        for behind in [1408, 1088, 768, 448, 128, 1408, 1088, 768, 448, 128] {
+            let end = ref.count - 1850 - behind
+            let mic = ref[(end-640)..<end].map { $0 * 0.31 }
+            XCTAssertFalse(d.observe(mic, left: ref, right: ref, behind: behind))
+            XCTAssertEqual(d.measuredDelay, 1850)
+        }
     }
 
     func testOldMacAudioCannotStandInForTheNextWordOrBeCountedTwice() {

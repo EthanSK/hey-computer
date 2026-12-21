@@ -33,6 +33,8 @@ import XCTest
         var stalls: Int { stallTimes.count }
         var interruptions: [String] = []
         var replyRecognitions = 0
+        var live: [Int] = []
+        var liveAt: Double?
     }
 
     private struct Run {
@@ -388,6 +390,36 @@ import XCTest
             XCTAssertEqual(stages(run, "speech.pipeline.stalled"), ["processing"])
             XCTAssertTrue(events(run).filter { $0["event"] as? String == "speech.watchdog.late" }.isEmpty, "On-time ticks log no lateness")
             gate.open()
+        } catch { await finish(run); throw error }
+        await finish(run)
+    }
+
+    // Ethan's “pause a playing video quickly” must not wait for recognition. The video check
+    // gets each buffer once, as captured, even while the decoder is busy. — Claude Opus 5.6
+    func testVideoSpeechHearsTheMicWhileTheDecoderIsBusy() async throws {
+        let run = try await start(home: try requireIsolatedHome())
+        do {
+            run.listener.onLiveMicrophone = { [observed = run.observed] buffer, time, _ in
+                observed.live.append(Int(buffer.floatChannelData![0][0]))
+                observed.liveAt = time
+            }
+            try await warm(run)
+            let gate = FixtureGate()
+            await run.backend.holdConsume(2, gate)
+            feed(run, 2)
+            try await eventually("frame 2 held in consume") { gate.arrived }
+            run.clock.advance(0.1)
+            feed(run, 3)
+            try await eventually("frame 3 heard while frame 2 is held") { run.observed.live == [1, 2, 3] }
+            XCTAssertEqual(run.observed.liveAt, run.clock.now)
+            XCTAssertEqual(run.observed.texts, ["frame 1"], "Recognition is still busy")
+            gate.open()
+            try await eventually("frame 3 recognised") { run.observed.texts.last == "frame 3" }
+            XCTAssertEqual(run.observed.live, [1, 2, 3], "Each buffer is shared once")
+            feed(run, 4)
+            run.listener.stop()
+            for _ in 0..<20 { await Task.yield() }
+            XCTAssertEqual(run.observed.live, [1, 2, 3], "A stopped capture shares nothing")
         } catch { await finish(run); throw error }
         await finish(run)
     }

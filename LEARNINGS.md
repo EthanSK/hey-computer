@@ -1,5 +1,18 @@
 # Hey Mac engineering notes
 
+## 21 December 2026 — Preserve both clocks when the recogniser stalls
+
+Exercise the independent mic path with a blocked decoder and a simulated
+restart. The video check must still receive the buffers in order, and the
+previous capture must be unable to affect a new session. For lower sample
+rates test more than one window per buffer. Its oldest window can be over
+125 ms behind the newest one even when the speaker delay is unchanged.
+
+When comparing playback, force the callback to arrive while a snapshot is
+being copied. Compare that history sample for sample with an uninterrupted
+run, then inject actual missing audio and require a fresh history. A quiet
+callback still means the feed is alive. — GPT-6.3 Astra
+
 ## 20 December 2026 — Run the same website build before pushing
 
 Use `bash docs/type/prepare.sh` and its `--check` mode on the final site. Testing locally with a different FontTools build made a four-byte difference to the typeface and invalidated the native artwork hash on Pages. The shared entry point installs the pinned wheel in isolation, generates the font before its dependent artwork, then checks the resulting site.
