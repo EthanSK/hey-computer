@@ -9,6 +9,8 @@ struct LumaBeatReport: Codable, Equatable {
     let version: Int
     let available, music, replies, mic, active, speaking, callActive, musicActive: Bool
     let source, status, room: String
+    // Lights Action allows slow audio outputs to have a negative light lag.
+    static let lagRange = -200...400
     let leadMs: Int
     var rooms: [MicLightRoom]?
     // Mic Light can run two effects at once. Its primary source can be music
@@ -50,7 +52,7 @@ struct LumaBeatReport: Codable, Equatable {
 
     static func read(_ data: Data, request: [String: Any]) throws -> Self {
         guard data.count < 65536, let report = try? JSONDecoder().decode(Self.self, from: data),
-              report.ok, report.version == 1, report.validDetails, (0...400).contains(report.leadMs),
+              report.ok, report.version == 1, report.validDetails, lagRange.contains(report.leadMs),
               report.status.utf8.count <= 384,
               ["off","mic","music","replies","idle"].contains(report.source),
               !report.speaking || report.callActive,
@@ -216,7 +218,7 @@ struct LumaBeatReport: Codable, Equatable {
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()
         process.standardOutput = output
-        let remaining = min(4, deadline - Date().timeIntervalSince1970)
+        let remaining = min(12, deadline - Date().timeIntervalSince1970)
         guard remaining > 0, !Task.isCancelled else { throw Failure.expired }
         let started = ProcessInfo.processInfo.systemUptime
         try process.run()
@@ -264,7 +266,7 @@ struct LumaBeatReport: Codable, Equatable {
         case "Another effect is running": return .refused("Another effect is running.")
         case "Lights unavailable" where response["status"] as? String == "Another controller has the lights":
             return .refused("Another controller has the lights.")
-        case "Hue unavailable", "Lights unavailable": return .refused("Can’t control the lights. Check Lights Action.")
+        case "Hue unavailable", "Lights unavailable", "Could not connect to Hue": return .refused("Can’t control the lights. Check Lights Action.")
         default: return .unconfirmed
         }
     }
@@ -339,6 +341,36 @@ struct LumaBeatReport: Codable, Equatable {
         return await send("status", before: deadline)
     }
 
+    // A CLI timeout can leave the controller finishing a slow Hue start. Spend
+    // the remaining budget checking the same owner, never repeating the write.
+    private func writeAndVerify(_ operation: String, _ fields: [String:Any], before deadline: Double,
+                                accepts: (LumaBeatReport) -> Bool) async -> HControlOutcome {
+        let epoch = generation, revision = manualRevision
+        guard let host = instance else { return .init(.unavailable, message: detail) }
+        var timedOut = false
+        let budget = max(0, deadline - Date().timeIntervalSince1970)
+        let write = await send(operation, arguments: fields, before: deadline - min(1.5, budget * 0.2),
+                               onTimeout: { timedOut = true })
+        let unknown = HControlOutcome(.unknown, message: "The settings changed. Check Lights Action.")
+        func current() -> Bool {
+            !Task.isCancelled && generation == epoch && instance == host && manualRevision == revision
+        }
+        while current() {
+            let read = await send("status", before: deadline)
+            guard current() else { return unknown }
+            guard write.state == .confirmed || timedOut else { return write }
+            guard read.state == .confirmed, let report, report.available else {
+                return timedOut ? write : .init(.unknown, message: read.message ?? detail)
+            }
+            if report.updating != true {
+                return accepts(report) ? read : (timedOut ? write : unknown)
+            }
+            guard Date().timeIntervalSince1970 + 0.15 < deadline else { break }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
+        return timedOut ? write : unknown
+    }
+
     // Read back even an uncertain write. Never replay a write, or turn another
     // source back on after the user changed it in Mic Light.
     func update(_ fields: [String:Any], before deadline: Double, requireMic: Bool = false) async -> HControlOutcome {
@@ -357,23 +389,16 @@ struct LumaBeatReport: Codable, Equatable {
                   epoch == generation, instance == host else { return .init(.unavailable, message: "Room unavailable.") }
         }
         guard !Task.isCancelled else { return .init(.invalid, message: "Cancelled.") }
-        let write = await send("set", arguments: fields, before: deadline)
-        guard epoch == generation, instance == host else { return .init(.unknown, message: "Lights Action closed.") }
-        let read = await send("status", before: deadline)
-        guard write.state == .confirmed else { return write }
-        guard read.state == .confirmed, let report,
-              (try? LumaBeatReport.read(JSONEncoder().encode(report), request: fields)) != nil else {
-            return .init(.unknown, message: read.message ?? "The settings changed. Check Lights Action.")
+        return await writeAndVerify("set", fields, before: deadline) { report in
+            (try? LumaBeatReport.read(JSONEncoder().encode(report), request: fields)) != nil
         }
-        return read
     }
 
     // “Start Mic Light” is Resume, never an instruction to turn every
     // source on. The signed companion keeps the only saved combination.
     func setLightingPaused(_ pause: Bool, from initial: LumaBeatReport, before deadline: Double) async -> Bool {
-        guard !busy, pending.isEmpty, let host = instance, !Task.isCancelled,
+        guard !busy, pending.isEmpty, instance != nil, !Task.isCancelled,
               initial.available, initial.updating != true, let wasPaused = initial.paused else { return false }
-        let epoch = generation
         let expected: LumaBeatReport.Sources
         if pause {
             if !initial.active { return !initial.mic && !initial.music && !initial.replies }
@@ -387,15 +412,14 @@ struct LumaBeatReport: Codable, Equatable {
             }
             expected = prior
         }
-        let write = await send(pause ? "pause" : "resume", before: deadline)
-        guard generation == epoch, instance == host, write.state == .confirmed else { return false }
-        let read = await send("status", before: deadline)
-        guard generation == epoch, instance == host, read.state == .confirmed, let report,
-              report.available, report.updating != true, report.paused == pause else { return false }
-        if pause {
-            return !report.active && !report.mic && !report.music && !report.replies && report.resumeSources == expected
+        let result = await writeAndVerify(pause ? "pause" : "resume", [:], before: deadline) { report in
+            guard report.paused == pause else { return false }
+            if pause {
+                return !report.active && !report.mic && !report.music && !report.replies && report.resumeSources == expected
+            }
+            return report.active && report.mic == expected.mic && report.music == expected.music && report.replies == expected.replies
         }
-        return report.active && report.mic == expected.mic && report.music == expected.music && report.replies == expected.replies
+        return result.state == .confirmed
     }
 
     func recheck() async {
@@ -412,7 +436,8 @@ struct LumaBeatReport: Codable, Equatable {
         didChange?()
     }
     @discardableResult func send(_ operation: String, arguments: [String:Any] = [:],
-                                    before: Double = Date().timeIntervalSince1970+5) async -> HControlOutcome {
+                                    before: Double = Date().timeIntervalSince1970+5,
+                                    onTimeout: () -> Void = {}) async -> HControlOutcome {
         guard !busy else { return .init(.conflict, message: "The Lights Action app is still responding.") }
         guard before > Date().timeIntervalSince1970 else { return .init(.invalid, message: "The request expired.") }
         if operation == "set" {
@@ -462,6 +487,7 @@ struct LumaBeatReport: Codable, Equatable {
             detail = reason
             return .init(.unknown, message: reason)
         } catch Failure.timeout {
+            onTimeout()
             report = nil
             detail = "Lights Action took too long to respond. Check its settings."
             return .init(.unknown, message: detail)

@@ -51,7 +51,7 @@ struct MicLightAction: Equatable {
     }
     // “Stop Lights Action” pauses the whole app. An explicit source always
     // changes just that switch, even when its name arrives in a later partial.
-    private static let verbs = ["Start", "Stop", "Mute"]
+    private static let verbs = ["Start", "Stop", "Mute", "Turn on", "Turn off"]
     private static let names = LightsActionApp.spokenNames.map {
         $0 == LightsActionApp.micLight ? $0.lowercased() : $0
     }
@@ -62,7 +62,7 @@ struct MicLightAction: Equatable {
         Source.allCases.flatMap { source in
             source.names.flatMap { noun in
                 verbs.map { verb in
-                    Self(words: "\(verb) \(name) \(noun)", target: .source(source, verb == "Start"))
+                    Self(words: "\(verb) \(name) \(noun)", target: .source(source, verb == "Start" || verb == "Turn on"))
                 }
             }
         }
@@ -77,8 +77,12 @@ struct MicLightAction: Equatable {
     private static let sourceSwitches: [Self] = Source.allCases.flatMap { source in
         (LightsActionApp.spokenNames + ["Mod Mic"]).flatMap { prefix in
             source.names.flatMap { name in
-                [true, false].map { on in
-                    Self(words: "\(prefix) \(name) \(on ? "on" : "off")", target: .source(source, on))
+                // Ethan's “Set Lights Action microphone on” is a single switch,
+                // including after Pause. Never expand it to Resume. — GPT-6.3 Astra
+                [true, false].flatMap { on -> [Self] in
+                    let action = Self(words: "\(prefix) \(name) \(on ? "on" : "off")", target: .source(source, on))
+                    guard prefix != "Mod Mic" else { return [action] }
+                    return [action, Self(words: "Set " + action.words, target: action.target)]
                 }
             }
         }
@@ -106,9 +110,15 @@ struct MicLightAction: Equatable {
             return phrases.contains(shorter) ? shorter : nil
         })
     }()
+    private static let switchesByName = Set(sourceSwitches.map { PhraseList.key($0.words) })
+    private static let roomPrefixes = Set(sourceSwitches.compactMap { action -> String? in
+        guard action.words.hasPrefix("Set "), let end = action.words.lastIndex(of: " ") else { return nil }
+        return PhraseList.key(String(action.words[..<end]))
+    })
     var pattern: PhrasePattern {
         var pattern = PhrasePattern(text: words, similar: false, targetOwner: Self.key)
-        pattern.acceptsSpecificTarget = target == .pause || target == .resume || Self.sourcePrefixes.contains(words)
+        pattern.acceptsSpecificTarget = target == .pause || target == .resume || target == .off ||
+            Self.sourcePrefixes.contains(words) || Self.roomPrefixes.contains(PhraseList.key(words))
         return pattern
     }
 
@@ -124,7 +134,7 @@ struct MicLightAction: Equatable {
         let counts = Dictionary(grouping: choices, by: { PhraseList.key($0.words) })
         return choices.filter {
             let key = PhraseList.key($0.words)
-            return counts[key]?.count == 1 && !reserved.contains(key)
+            return counts[key]?.count == 1 && !reserved.contains(key) && !(shared && switchesByName.contains(key))
         }
     }
 }

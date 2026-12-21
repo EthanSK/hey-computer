@@ -441,7 +441,7 @@ import XCTest
         XCTAssertEqual(forms.count, row.phrases.count, "No duplicate spoken owners")
         for name in ["lights action", "mic light", "light cue"] {
             for noun in ["mic", "microphone", "codex", "codex voice", "ai voice", "voice", "speaker", "music", "spotify"] {
-                for verb in ["start", "stop", "mute"] {
+                for verb in ["start", "stop", "mute", "turn on", "turn off"] {
                     XCTAssertTrue(forms.contains("\(verb) \(name) \(noun)"))
                 }
                 for state in ["on", "off"] {
@@ -486,6 +486,55 @@ import XCTest
             XCTAssertEqual(runs, MicLightAction.switches.contains(where: { $0.words == speech }) ? [MicLightAction.key] : [], speech)
         }
         _ = await model.commandFixtureTeardown()
+    }
+
+    func testLightSwitchSentenceBoundaryAndPartialTurnOff() async throws {
+        // The same transcript can contain a distinct command or continued speech.
+        for (phrase, gap, playing, wanted) in [
+            ("um sorry set lights action microphone on okay okay", 0.03, false, nil as MicLightAction.Target?),
+            ("um sorry set lights action microphone on okay okay", 0.35, false, .source(.mic, true)),
+            ("turn off lights action music", 0.03, true, .source(.music, false)),
+            ("turn off lights action ai voice", 0.03, false, .source(.replies, false))
+        ] {
+            let effects = Effects(), model = try model(effects, timing: true)
+            var runs: [String] = [], targets = [MicLightAction.Target]()
+            XCTAssertTrue(model.recordCommandFixtureDispatch { [weak model] action, _, _ in
+                runs.append(action)
+                targets += model?.fixtureLightTargets ?? []
+            })
+            _ = try XCTUnwrap(model.armCommandFixtureIsolation())
+            model.soundEffects = false
+            model.commandFixtureRunningModel(.nemotron560)
+            let bridge = LumaBeatBridge { _,_ in
+                try JSONSerialization.data(withJSONObject: ["ok":true, "version":1, "room":"all",
+                    "status":"Active", "mic":true, "music":true, "replies":true, "active":true,
+                    "callActive":false, "musicActive":false, "source":"mic", "speaking":false,
+                    "leadMs":-80, "available":true])
+            }
+            model.fixtureLightSwitches(bridge)
+            await bridge.send("status")
+            XCTAssertTrue(model.micLight.enabled, "Bare Turn off must also be available")
+            let spans: [SpeechOccurrenceTimings.Span] = phrase.split(separator: " ").enumerated().map { i, w in
+                let start = 1 + Double(i)*0.15 + (i >= 7 ? gap - 0.03 : 0.0)
+                return (String(w), start, start+0.12)
+            }
+            let now = Diagnostics.now
+            for (i, count) in [4, spans.count, spans.count].enumerated() {
+                let frame = Array(spans.prefix(count)), text = frame.map(\.word).joined(separator: " ")
+                let end = try XCTUnwrap(frame.last).end + (i == 2 ? 0.35 : 0)
+                XCTAssertTrue(model.commandFixtureFrame(text, reset: i == 0, timings: frame,
+                    finalized: i == 2, capturedAt: now, inputAudioTime: end, liveDeadline: now + 3,
+                    nativeCustomGrouping: true, audioTime: end))
+                if i == 0 {
+                    XCTAssertTrue(runs.isEmpty, text)
+                    if !effects.playback.reads.isEmpty { effects.playback.reply(playing) }
+                }
+            }
+            await model.commandFixtureEndingTask?.value
+            XCTAssertEqual(runs, wanted == nil ? [] : [MicLightAction.key], "\(phrase) gap \(gap)")
+            XCTAssertEqual(targets, wanted.map { [$0] } ?? [], "\(phrase) gap \(gap)")
+            _ = await model.commandFixtureTeardown()
+        }
     }
 
     func testLightChainNeverTurnsIntoAPlaybackCommandOrWholeAppPause() async throws {
@@ -549,6 +598,10 @@ import XCTest
                 }
             }
             let alternateTranscriptions: [MicLightAction] = [
+                .init(words: "set lights action microphone on", target: .source(.mic, true)),
+                .init(words: "set lights action microphone off", target: .source(.mic, false)),
+                .init(words: "set lights action ai voice on", target: .source(.replies, true)),
+                .init(words: "set lights action music off", target: .source(.music, false)),
                 .init(words: "Start Lights, Action mic", target: .source(.mic, true)),
                 .init(words: "Stop Lights Action A I voice", target: .source(.replies, false)),
                 .init(words: "Start Lights Action CodeX Voice", target: .source(.replies, true))

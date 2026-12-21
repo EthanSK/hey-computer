@@ -105,7 +105,7 @@ import Foundation
             }
         }
         operations["lumaBeat.set"] = Operation(kind: "action", fields: [:], optionalFields: [
-            "music": .bool, "replies": .bool, "mic": .bool, "room": .text, "leadMs": .integer(0...400)
+            "music": .bool, "replies": .bool, "mic": .bool, "room": .text, "leadMs": .integer(LumaBeatReport.lagRange)
         ]) { [model] request in
             await model.lumaBeat.send("set", arguments: request.arguments, before: request.expires)
         }

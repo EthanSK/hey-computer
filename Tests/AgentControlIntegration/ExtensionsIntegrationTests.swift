@@ -734,10 +734,10 @@ import XCTest
                      "AI voice":"replies", "voice":"replies", "speaker":"replies", "music":"music", "Spotify":"music"]
         for name in ["Lights Action", "Light Cue", "Mic Light"] {
             for (noun, key) in nouns {
-                for verb in ["Start", "Stop", "Mute"] {
+                for verb in ["Start", "Stop", "Mute", "Turn on", "Turn off"] {
                     let words = "\(verb) \(name) \(noun)"
                     let action = try XCTUnwrap(light.actions.first { PhraseList.key($0.words) == PhraseList.key(words) })
-                    let desired = verb == "Start"
+                    let desired = verb == "Start" || verb == "Turn on"
                     for other in ["mic","replies","music"] { app.state[other] = other == key ? !desired : true }
                     app.state["active"] = true
                     app.requests = []
@@ -777,7 +777,7 @@ import XCTest
             for name in ["Lights Action", "Light Cue", "mic light"] {
                 let form = try XCTUnwrap(choices.first { $0.words == "Set \(name) \(room.name)" })
                 XCTAssertEqual(form.target, .room(room.id))
-                XCTAssertFalse(form.pattern.acceptsSpecificTarget)
+                XCTAssertEqual(form.pattern.acceptsSpecificTarget, room.name == "Codex")
             }
         }
     }
@@ -952,6 +952,37 @@ import XCTest
         XCTAssertFalse(light.enabled)
         XCTAssertNil(light.active)
         XCTAssertEqual(app.writes.count,2)
+    }
+
+    func testLightNegativeLagAndLateCompletionNeverReplay() async throws {
+        let app = Lights(), light = MicLight()
+        app.state["leadMs"] = -80
+        var checks = 0
+        let bridge = LumaBeatBridge { bytes, deadline in
+            let request = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String:Any])
+            if request["op"] as? String == "set" {
+                _ = try await app.reply(bytes, deadline)
+                throw LumaBeatBridge.Failure.timeout
+            }
+            if !app.writes.isEmpty {
+                checks += 1
+                app.state["updating"] = checks == 1
+            }
+            return try await app.reply(bytes, deadline)
+        }
+        light.bind(bridge)
+        let ok = await light.apply(.source(.mic, true))
+        XCTAssertTrue(ok)
+        XCTAssertEqual(checks, 2)
+        XCTAssertEqual(app.writes.count, 1)
+        XCTAssertEqual(Set(try XCTUnwrap(app.writes.first).keys), ["op", "mic"])
+        XCTAssertTrue(light.enabled)
+        for lag in [-201, -200, -1, 0, 400, 401] {
+            app.state["leadMs"] = lag
+            let read = await bridge.send("status")
+            XCTAssertEqual(read.state, (-200...400).contains(lag) ? .confirmed : .unknown)
+        }
+        XCTAssertEqual(app.writes.count, 1)
     }
 
     func testLightTimeoutAndForeignWriterDoNotStartLocalMeterOrReplay() async throws {

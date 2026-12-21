@@ -1529,7 +1529,7 @@ import SwiftUI
                     XCTAssertEqual(other.optionalFields[key]?.schema["type"] as? String, "boolean")
                 }
                 XCTAssertEqual(other.optionalFields["room"]?.schema["type"] as? String, "string")
-                XCTAssertEqual(other.optionalFields["leadMs"]?.schema["minimum"] as? Int, 0)
+                XCTAssertEqual(other.optionalFields["leadMs"]?.schema["minimum"] as? Int, -200)
                 XCTAssertEqual(other.optionalFields["leadMs"]?.schema["maximum"] as? Int, 400)
             } else if name == "video.control" {
                 XCTAssertEqual(other.optionalFields.keys.sorted(), ["seconds"])

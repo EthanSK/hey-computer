@@ -7504,7 +7504,11 @@ private extension SpokenCommandJournal.Phase {
         if let first = lightPatterns.first,
            lightDetector.poll(at: Diagnostics.now, phrase: first.text, similar: false,
                               patterns: lightPatterns, directOnly: true, collectOccurrences: true,
-                              utteranceEnded: utteranceEnded) {
+                              utteranceEnded: utteranceEnded,
+                              onDecision: { decision, quiet, stable in
+                                  Diagnostics.shared.record("lights.phrase.evaluated",
+                                      numbers: ["quiet_s": quiet, "stable_s": stable], info: ["decision": decision])
+                              }) {
             for occurrence in lightDetector.occurrences {
                 guard let index = occurrence.patternIndex, matchedLightActions.indices.contains(index),
                       !commandContext.claimedByApp(in: occurrence.words) else { continue }
