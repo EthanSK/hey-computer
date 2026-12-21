@@ -977,6 +977,15 @@ import FluidAudio
             XCTAssertTrue(runs.isEmpty)
             self.frames(model, ["Fixture", "width half"], customGrouping: true)
             XCTAssertEqual(runs.map { $0.0 }, ["customScript"])
+            for enabled in [false, true] {
+                model.similarPhrases = enabled
+                for parts in [["Fixture", "Editor write", "half"], ["Fixture", "writ half"]] {
+                    runs.removeAll()
+                    self.frames(model, parts)
+                    XCTAssertEqual(runs.map { $0.0 }, enabled ? ["rightHalfPhrase"] : [], "\(parts)")
+                    if enabled { XCTAssertEqual(runs.first?.1, "fixture.editor") }
+                }
+            }
         }
     }
 

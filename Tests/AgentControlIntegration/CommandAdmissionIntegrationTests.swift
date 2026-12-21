@@ -857,6 +857,7 @@ import XCTest
         env.session = { .interactive }
         env.running = { [
             AppCandidate(id: "fixture.other", names: ["Other"], pid: 49),
+            AppCandidate(id: "com.google.Chrome", names: ["Google Chrome", "Chrome"], pid: 52),
             AppCandidate(id: "com.openai.codex", names: ["Codex"], pid: 50),
             AppCandidate(id: "com.microsoft.VSCode", names: ["Visual Studio Code", "Code"], pid: 51)
         ] }
@@ -864,7 +865,8 @@ import XCTest
         env.open = { _ in XCTFail("No launch"); return false }
         env.activate = { _ in XCTFail("No activation"); return false }
         model.desktopCommands = DesktopCommands(environment: env)
-        func check(_ text: String, _ action: String?, gap: Double = 0, playing: Bool = true) {
+        func check(_ text: String, _ action: String?, gap: Double = 0, playing: Bool = true,
+                   app: String = "com.openai.codex") {
             runs.removeAll()
             let now = Diagnostics.now, initialReads = effects.playback.reads.count
             let spans: [SpeechOccurrenceTimings.Span] = PhraseMatcher.words(text).enumerated().map { i, word in
@@ -881,7 +883,7 @@ import XCTest
             model.commandFixtureQuiet(seconds: 0.5, capturedAt: now, inputTime: end + 1.3, deadline: now + 4)
             XCTAssertEqual(runs.map(\.0), action.map { [$0] } ?? [], "\(text), gap \(gap), video \(playing)")
             if let action, PhraseSlot(rawValue: action)?.isWindowSize == true {
-                XCTAssertEqual(runs.first?.1, "com.openai.codex", text)
+                XCTAssertEqual(runs.first?.1, app, text)
             }
         }
         for (phrase, key) in [("Open Code", "app"), ("Speak", "unsilenceSpeakers"),
@@ -903,6 +905,29 @@ import XCTest
             XCTAssertTrue(row.active)
             XCTAssertEqual(row.sentenceTimingEffective, "both")
         }
+        // The recognizer returned "Chrome write half". Exercise both partial
+        // and final frames and check the app identity, not just the direction.
+        let chrome = "com.google.Chrome"
+        for playing in [true, false] {
+            for suffix in ["right", "write", "writ", "rite", "wright"] {
+                check("Chrome " + suffix + " half", "rightHalfPhrase", playing: playing, app: chrome)
+                check("Google Chrome " + suffix + " half", "rightHalfPhrase", playing: playing, app: chrome)
+                check("Chrome " + suffix, nil, playing: playing)
+                check(suffix + " half", nil, playing: playing)
+            }
+            check("Visual Studio Code write half", "rightHalfPhrase", playing: playing, app: "com.microsoft.VSCode")
+            check("now we Chrome write half", nil, gap: 0.299, playing: playing)
+            check("now we Chrome write half", "rightHalfPhrase", gap: 0.300, playing: playing, app: chrome)
+            for text in ["Chrome write half the story", "I use Chrome write half the time",
+                         "please write half", "Chrome write a half", "Chrome write have", "Unknown writ half"] {
+                check(text, nil, playing: playing)
+            }
+        }
+        let previous = model.similarPhrases
+        model.similarPhrases = false
+        check("Chrome write half", nil)
+        check("Chrome right half", "rightHalfPhrase", app: chrome)
+        model.similarPhrases = previous
         check("Codex left half", "leftHalfPhrase")
         check("Code X left half", "leftHalfPhrase")
         for suffix in ["full", "fullscreen", "full screen"] { check("Codex " + suffix, "fullWindowPhrase") }
@@ -949,10 +974,13 @@ import XCTest
 
     func testNamedWindowSnapKeepsOtherCustomCommandsAndRefusesAmbiguity() throws {
         let app = AppCandidate(id: "com.openai.codex", names: ["Codex"], pid: 100)
-        let half = PhrasePattern(text: "Right half", similar: false, slot: .rightHalfPhrase)
+        let right = PhraseSlot.rightHalfPhrase
+        let half = PhrasePattern(slot: right, text: right.defaultText, similar: true,
+            dictionaries: PhraseDictionaries(savedByTrigger: [:], active: .init(rows: [right: [right.defaultText]])))
         let spoken = "Codex right half"
-        func matches(_ apps: [AppCandidate], _ custom: CustomScriptPhrases? = nil) -> [NamedWindowSnap] {
-            NamedWindowSnap.matches(words: PhraseMatcher.words(spoken), suffixes: [(.right, half)],
+        func matches(_ apps: [AppCandidate], _ custom: CustomScriptPhrases? = nil,
+                     text: String = "Codex right half") -> [NamedWindowSnap] {
+            NamedWindowSnap.matches(words: PhraseMatcher.words(text), suffixes: [(.right, half)],
                 spellings: .init(), running: { apps }, custom: custom)
         }
         let other = AppCandidate(id: "fixture.other", names: ["Codex"], pid: 101)
@@ -964,9 +992,14 @@ import XCTest
         let saved = try CustomScriptPhrases(entries: [legacy])
         XCTAssertEqual(matches([app], saved).first?.app, app)
         XCTAssertFalse(NamedWindowSnap.replacesWidthAlias("Codex width half", command: legacy))
-        let custom = CustomScriptPhrases.Command(name: "Custom", phrases: [spoken],
+        let custom = CustomScriptPhrases.Command(name: "Custom", phrases: [spoken, "Codex write half"],
             executable: "/fixture/HelloChat", arguments: arguments, workingDirectory: nil)
-        XCTAssertTrue(matches([app], try CustomScriptPhrases(entries: [custom])).isEmpty)
+        let scripts = try CustomScriptPhrases(entries: [custom])
+        XCTAssertTrue(matches([app], scripts).isEmpty)
+        XCTAssertEqual(matches([app], text: "Codex write half").first?.app, app)
+        XCTAssertTrue(matches([app], scripts, text: "Codex write half").isEmpty)
+        XCTAssertTrue(matches([app, other], text: "Codex write half").isEmpty)
+        XCTAssertEqual(matches([app], scripts, text: "Codex writ half").first?.placement, .right)
         XCTAssertFalse(WindowPlacement.valid(["left"][...], for: .left))
         XCTAssertFalse(WindowPlacement.valid(["right"][...], for: .right))
     }

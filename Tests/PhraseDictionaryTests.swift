@@ -68,9 +68,9 @@ import Foundation
         let stockRows = Dictionary(uniqueKeysWithValues: PhraseSlot.allCases.map { ($0, [$0.defaultText] + (aliases[$0] ?? [])) })
         let active = PhraseConfiguration(rows: stockRows)
         let configured = PhraseDictionaries(savedByTrigger: [:], active: active)
-        // These commands ship a literal main phrase without guessed transcription variants.
-        // Empty optional spellings still preserve exact recognition and editable overrides. — GPT-6.1 Sol
-        let exactOnlyDefaults: Set<PhraseSlot> = [.leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .backPhrase, .outputVolumePhrase]
+        // New commands need an explicit spelling decision. Left still requires "half";
+        // Full already has Fullscreen / Full screen. Avoid guesses like "left have" or "fool".
+        let exactOnlyDefaults: Set<PhraseSlot> = [.leftHalfPhrase, .fullWindowPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .backPhrase, .outputVolumePhrase]
         check(stockRows[.outputVolumePhrase]?.contains("Set volume") == true
             && !PhraseSlot.outputVolumePhrase.stockSpellings(for: "Set volume").isEmpty, "The former primary retains its finite stock spellings as its own legacy row")
         for slot in PhraseSlot.allCases {
@@ -84,12 +84,32 @@ import Foundation
             }
             for phrase in stockRows[slot] ?? [] {
                 let pattern = PhrasePattern(slot: slot, text: phrase, similar: true, dictionaries: configured)
+                // A few legacy video forms are part of the literal grammar.
+                // Added dictionary entries must never expand that grammar when disabled.
+                let literal = PhrasePattern(slot: slot, text: phrase, similar: false, dictionaries: configured)
+                let base = PhrasePattern(slot: slot, text: phrase, similar: false, dictionaries: .init())
                 for spelling in slot.stockSpellings(for: phrase, in: active) {
+                    check(literal.kind(for: spelling) == base.kind(for: spelling),
+                          "Disabled dictionary leaked \(spelling) into \(phrase)")
                     check(pattern.kind(for: spelling) == .dictionary,
                           "Visible stock spelling is recognized for its own row: \(phrase): \(spelling)")
                 }
             }
         }
+        let right = PhraseSlot.rightHalfPhrase
+        func rightPattern(_ saved: [String: [String]], reserved: [String] = []) -> PhrasePattern {
+            let forms = PhraseDictionaries(savedByTrigger: saved, active: active, literalPhrases: reserved)
+            return PhrasePattern(slot: right, text: right.defaultText, similar: true, dictionaries: forms)
+        }
+        for override in [[], ["Custom half"]] {
+            let edited = rightPattern([right.rawValue: override])
+            check(edited.kind(for: "write half") == nil && edited.kind(for: "right half") == .exact,
+                  "An edited or cleared window dictionary replaces factory spellings")
+            if let word = override.first { check(edited.kind(for: word) == .dictionary, "Preserve the saved replacement") }
+        }
+        let reserved = rightPattern([:], reserved: ["write half"])
+        check(reserved.kind(for: "write half") == nil && reserved.kind(for: "writ half") == .dictionary,
+              "Respect a saved command without losing unrelated spellings")
         let articlePairs: [(PhraseSlot, String, String)] = [
             (.mutePhrase, "Mute microphone", "Mute the microphone"),
             (.unmutePhrase, "Unmute microphone", "Unmute the microphone"),

@@ -394,6 +394,10 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
             .showVoicePhrase: ["Show voice": ["Show the voice", "Show the voice chat", "Show voice chat", "Show Codex Voice",
                                               "Sho voice"]],
             .showChatPhrase: ["Show chat": ["Show the chat"]],
+            // “Chrome right half” was transcribed as “Chrome write half”.
+            // Keep these complete suffixes local to window sizing. Never rewrite
+            // “write” in dictation, an app name or another command.
+            .rightHalfPhrase: ["Right half": ["Write half", "Writ half", "Rite half", "Wright half"]],
             .showTranscriptionPhrase: ["Show live transcription": ["Show the live transcription", "Show life transcription", "Show the life transcription"]],
             .agentFlowPhrase: ["Start Agent Flow": ["Start Agents flow", "Start Agentflow", "Start Agent flo", "Start Asian flow"]],
             .stopAgentFlowPhrase: ["Stop Agent Flow": ["Stop Agents flow", "Stop Agentflow", "Stop Agent flo", "Stop Asian flow"]],
