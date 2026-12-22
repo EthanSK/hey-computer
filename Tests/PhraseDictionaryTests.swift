@@ -359,6 +359,21 @@ import Foundation
         let protected = PhraseDictionaries(savedByTrigger: [PhraseSlot.switchAppPhrase.spellingKey(for: "Bring up"): ["Bring it up", "Freeze frame"]], active: claims)
         let prefix = PhrasePattern(slot: .switchAppPhrase, text: "Bring up", similar: true, dictionaries: protected)
         check(prefix.kind(for: "Bring it up") == .dictionary && prefix.kind(for: "Freeze frame") == nil, "A new exact trigger wins over another action's custom spelling")
+        let hello = PhraseSlot.wakePhrase
+        func acceptsShat(_ settings: [String: [String]] = [:], similar: Bool = true,
+                         rows: [String] = ["Hello Chat"], reserved: [String] = []) -> Bool {
+            let dictionary = PhraseDictionaries(savedByTrigger: settings, active: .init(rows: [.wakePhrase: rows]),
+                                                literalPhrases: reserved)
+            return PhrasePattern(slot: hello, text: hello.defaultText, similar: similar,
+                                 dictionaries: dictionary).kind(for: "Hello Shat") != nil
+        }
+        check(acceptsShat(), "New and inherited wake dictionaries include the requested spelling")
+        check(!acceptsShat(similar: false) && !acceptsShat([hello.rawValue: []])
+            && !acceptsShat([hello.rawValue: ["Hello Chad"]]), "Turning off or editing spellings wins")
+        check(!acceptsShat([PhraseSlot.zoomInPhrase.rawValue: ["Hello Shat"]]),
+              "A saved spelling on another action has priority over a new default")
+        check(!acceptsShat(rows: ["Hello Chat", "Hello Shat"]) && !acceptsShat(reserved: ["Hello Shat"]),
+              "Only the existing phrase or custom script owns an older literal spelling")
         let alias = "custom lantern"
         let oldInvented = "Hlelo Chta"
         let explicit = PhrasePattern(slot: .wakePhrase, text: "Hello Chat", similar: true,

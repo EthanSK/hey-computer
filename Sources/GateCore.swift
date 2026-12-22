@@ -308,6 +308,10 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         // come out in the transcript. Older compatibility lists also named complete rows.
         // Keep one stock owner when both exist, without rewriting any saved dictionary.
         if let configuration {
+            if self == .wakePhrase {
+                // Older installs may already have “Hello Shat” as a separate editable phrase. — GPT-6.3 Astra
+                seen.formUnion(configuration.phrases(for: self).map(PhraseList.key))
+            }
             if self == .unsilencePhrase && legacy {
                 for row in configuration.phrases(for: self) where !isDefault(row) {
                     seen.insert(PhraseList.key(row))
@@ -327,7 +331,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     // current configuration before its forms participate, and deleting it stays effective.
     private static let stockSpellingAdditions: [Self: [String: [String]]] = {
         var rows: [Self: [String: [String]]] = [
-            .wakePhrase: ["Hey Chat": ["Hey Chad", "Hay Chat", "Hey Chatt"], "Start chat": ["Start chatt", "Start the chat"]],
+            .wakePhrase: ["Hello Chat": ["Hello Shat"], "Hey Chat": ["Hey Chad", "Hay Chat", "Hey Chatt"],
+                          "Start chat": ["Start chatt", "Start the chat"]],
             .sleepPhrase: ["Goodbye Chat": ["Good buy Chat", "Goodbye Chatt", "Goodbye Charts"], "End chat": ["End chatt", "End the chat"]],
             // OI-187: Chat forms belong to the combined owner; mic forms stay with the microphone.
             // PhraseList.upgradeChatAudioCommands moves saved rows the same way. — Claude Opus 5.5
@@ -750,6 +755,7 @@ enum PhraseList {
     static let editableShortFormsKey = "appShortFormsAreEditable"
     static let outputVolumeShortPhraseDefaultsKey = "outputVolumeShortPhrase20261207"
     private static let speakerSpeakDefaultsKey = "speakerSpeakPhrase20261219"
+    private static let speakerSilenceDefaultsKey = "speakerSilencePhrase20261222"
     static let outputVolumePrimaryDefaultsKey = "outputVolumePrimary20261208"
     // Ethan: saying the name in conversation must not start a recording.
     // Only the formerly shipped bare forms are retired. A saved empty dictionary
@@ -829,6 +835,8 @@ enum PhraseList {
             // also works with alternate spellings off, and can be removed without
             // changing “Speak again”. The Voice microphone has a separate owner.
             (speakerSpeakDefaultsKey, [(.unsilencePhrase, ["Speak"])]),
+            // Ethan's standalone “Silence” is speaker-only, the counterpart to “Speak”. — GPT-6.3 Astra
+            (speakerSilenceDefaultsKey, [(.silencePhrase, ["Silence"])]),
             ("switchInputPhrases20261203", [(.switchInputPhrase, ["Switch input"])]),
             // Both requested absolute forms are editable rows and work with spellings off.
             // A later deleted row stays deleted; this is not a second phrase source. — GPT-6.1 Sol
@@ -843,7 +851,7 @@ enum PhraseList {
                 let phrases = [slot.savedValue(in: defaults)] + (rows[slot] ?? [])
                 return phrases + phrases.flatMap { dictionaries[slot.spellingKey(for: $0)] ?? [] }
             }.map(key))
-            if batch.key == outputVolumeShortPhraseDefaultsKey || batch.key == speakerSpeakDefaultsKey {
+            if [outputVolumeShortPhraseDefaultsKey, speakerSpeakDefaultsKey, speakerSilenceDefaultsKey].contains(batch.key) {
                 // An existing custom script keeps its exact phrase. Unknown custom-file state
                 // defers this batch until the normal loader can establish those owners.
                 guard let customPhrases else { continue }
@@ -1452,7 +1460,7 @@ struct PhraseDictionaries: Equatable {
         }
         // New factory spellings must not take over a saved script or destination after an
         // update. Authored spelling lists below remain untouched; only derived defaults yield.
-        let literalKeys = Set(literalPhrases.map(PhraseList.key))
+        let claimedKeys = Set(literalPhrases.map(PhraseList.key)).union(saved.values.joined().map(PhraseList.key))
         var forms: [String: [String]] = [:]
         if let configuration {
             for slot in PhraseSlot.allCases {
@@ -1462,7 +1470,7 @@ struct PhraseDictionaries: Equatable {
                         let stock = slot.stockSpellings(for: phrase, in: configuration)
                         let destination = slot.isDefault(phrase) ? PhraseList.key(phrase) : key
                         forms[destination] = respectingExactClaims(stock, for: slot)
-                            .filter { !literalKeys.contains(PhraseList.key($0)) }
+                            .filter { !claimedKeys.contains(PhraseList.key($0)) }
                     }
                 }
             }

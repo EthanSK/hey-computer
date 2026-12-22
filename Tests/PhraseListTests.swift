@@ -45,7 +45,7 @@ private final class RecordingPhraseDefaults: UserDefaults {
         }))
         for (utterance, expected) in [("mute mic", VoiceAudioPhrase.muteMicrophone), ("mute speakers", .silenceSpeakers),
                                       ("Silent speakers", .silenceSpeakers), ("Silent speaker", .silenceSpeakers),
-                                      ("Silence speakers", .silenceSpeakers), ("Silence speaker", .silenceSpeakers),
+                                      ("Silence speakers", .silenceSpeakers), ("Silence speaker", .silenceSpeakers), ("Silence", .silenceSpeakers),
                                       ("Unsilent speakers", .unsilenceSpeakers), ("Unsilent speaker", .unsilenceSpeakers),
                                       ("Unsilence speakers", .unsilenceSpeakers), ("Unsilence speaker", .unsilenceSpeakers),
                                       ("mute chat", .muteChat), ("silent chat", .silenceSpeakers), ("silence chat", .silenceSpeakers)] {
@@ -64,11 +64,36 @@ private final class RecordingPhraseDefaults: UserDefaults {
         }
         seeded[.unsilencePhrase]?.removeAll { $0 == "Unsilent speaker" }
         seeded[.silentPhrase] = nil
+        check(seeded[.silencePhrase]?.filter { $0 == "Silence" }.count == 1,
+              "Standalone Silence ships as one editable speaker phrase")
+        seeded[.silencePhrase]?.removeAll { $0 == "Silence" }
         seeded[.wakePhrase] = nil
         savedDefaults.set(PhraseList.encode(seeded, preserving: savedDefaults.object(forKey: PhraseList.defaultsKey)), forKey: PhraseList.defaultsKey)
         PhraseList.seedDefaults(in: savedDefaults)
         check(PhraseList.decode(savedDefaults.object(forKey: PhraseList.defaultsKey))[.wakePhrase] == nil, "Removing a seeded row is respected on later launches")
         check(!(PhraseList.decode(savedDefaults.object(forKey: PhraseList.defaultsKey))[.unsilencePhrase] ?? []).contains("Unsilent speaker"), "Deleting one of the editable speaker phrases survives the next launch")
+        func silenceRows() -> [String] {
+            PhraseList.decode(savedDefaults.object(forKey: PhraseList.defaultsKey))[.silencePhrase] ?? []
+        }
+        check(!silenceRows().contains("Silence"), "The next launch preserves a deliberate deletion")
+        for existing in [[], ["Silence"], ["My phrase"]] {
+            savedDefaults.removePersistentDomain(forName: suite)
+            savedDefaults.set(true, forKey: "speakerSpeakPhrase20261219")
+            savedDefaults.set(["silencePhrase": existing], forKey: PhraseList.defaultsKey)
+            PhraseList.seedDefaults(in: savedDefaults)
+            check(silenceRows().filter { $0 == "Silence" }.count == 1 && silenceRows().starts(with: existing),
+                  "Upgrade preserves existing rows and adds Silence exactly once")
+        }
+        savedDefaults.removePersistentDomain(forName: suite)
+        PhraseList.seedDefaults(in: savedDefaults, customPhrases: nil)
+        check(!silenceRows().contains("Silence"), "Unknown script ownership defers Silence")
+        PhraseList.seedDefaults(in: savedDefaults, customPhrases: ["silence"])
+        check(!silenceRows().contains("Silence"), "An existing script keeps Silence")
+        savedDefaults.removePersistentDomain(forName: suite)
+        savedDefaults.set(["zoomInPhrase": ["Silence"]], forKey: "phraseDictionaries")
+        PhraseList.seedDefaults(in: savedDefaults)
+        check(!silenceRows().contains("Silence"), "Another command's saved spelling wins")
+
         savedDefaults.removePersistentDomain(forName: suite)
         savedDefaults.set(true, forKey: "phraseDefaults20261115")
         savedDefaults.set(["zoomInPhrase": ["Mute-mic"]], forKey: PhraseList.defaultsKey)

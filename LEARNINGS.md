@@ -733,6 +733,8 @@ The existing three-second mediaReleased request gates durable admission, not an 
 
 ## Requested command defaults — 28 November 2026
 
+22 December 2026. Compare the effective inventory with an empty preferences suite by action, including editable rows and dictionary entries. Audit app integrations separately. Lights Action builds its own command patterns after discovery. Its shorter Start form resumes the whole app, so exercise partial transcripts and check the source that would change. See [the project defaults rule](.agents/skills/hello-chat/SKILL.md#home-and-settings-design).
+
 Ethan: “all the dictionary additions I ask for should become defaults in all app builds/instances”, not only local settings. Ship requested H Chat spellings through the existing shared defaults and one-time additions, preserving custom phrases, explicit spelling overrides, deletions and private M1 qualification boundaries. Do not rewrite unrelated apps’ dictionaries. Shush/Unshush, Play a video and Headset belong to that scope. Normal means the saved pre-Voice Spotify level; Lower/Lowered uses the existing configurable Voice limit. Mac output percentages are separate from Spotify. Next track uses the native Next key (17), not held Fast Forward (19); Back/Forward uses ordinary auxiliary mouse buttons, without an Agentic Mouse integration.
 
 

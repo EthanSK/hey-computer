@@ -1917,13 +1917,27 @@ private extension SpokenCommandJournal.Phase {
         let reserved = Set((customLiteralPhrases + configuredPatterns.values.flatMap { $0.map(\.text) }
                 + activeSpeakerCommands.map { $0.pattern.text } + activeSwitchInputCommands.map { $0.pattern.text })
                 .map(PhraseList.key))
-        let next = micLight.actions.filter { !reserved.contains(PhraseList.key($0.words)) }
+        // A saved phrase or spelling keeps its words on upgrade. All readers
+        // (including timing and commands.list) use these same resolved actions. — GPT-6.3 Astra
+        let claimed = reserved.union(phraseDictionaries.values.joined().map(PhraseList.key))
+        let next = micLight.actions.compactMap { action -> MicLightAction? in
+            guard !reserved.contains(PhraseList.key(action.words)) else { return nil }
+            var resolved = action
+            if similarPhrases {
+                resolved.effectiveSpellings = action.stockSpellings.filter { !claimed.contains(PhraseList.key($0)) }
+            }
+            return resolved
+        }
         let active = next.filter { !commandAvailability.disabledIDs.contains($0.builtInID) }
         guard next != matchedLightActions || active != lightActions else { return }
         matchedLightActions = next
         lightActions = active
         lightPatterns = next.map(\.pattern)
-        lightForms = active.map { .init(words: PhraseMatcher.words($0.words), takesArgument: false, owner: $0.pattern.ownerKey) }
+        lightForms = active.flatMap { action in
+            ([action.words] + action.effectiveSpellings).map {
+                CommandRecognitionContext.Form(words: PhraseMatcher.words($0), takesArgument: false, owner: MicLightAction.key)
+            }
+        }
         lightDetector.reset()
         objectWillChange.send()
     }

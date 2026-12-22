@@ -19,6 +19,16 @@ struct MicLightRoom: Codable, Equatable, Identifiable {
 struct MicLightAction: Equatable {
     let words: String
     let target: Target
+    // Ethan's “Start light action music” can lose the s in Lights or add one to Action.
+    // Keep these spellings on the complete command. Never teach the shorter
+    // whole-app Resume command or Open app to accept “light action”. — GPT-6.3 Astra
+    var stockSpellings: [String] {
+        guard target == .source(.music, true), words == "Start \(LightsActionApp.name) music" else { return [] }
+        return ["Light Action", "Light Actions", "Lights Actions"].map {
+            words.replacingOccurrences(of: LightsActionApp.name, with: $0)
+        }
+    }
+    var effectiveSpellings: [String] = []
     // “Mod Mic Spotify on” controls the light following music, never
     // Spotify playback, the physical mic or a Voice mute. — GPT-6.3 Astra
     enum Source: String, CaseIterable {
@@ -116,7 +126,9 @@ struct MicLightAction: Equatable {
         return PhraseList.key(String(action.words[..<end]))
     })
     var pattern: PhrasePattern {
-        var pattern = PhrasePattern(text: words, similar: false, targetOwner: Self.key)
+        let similar = !effectiveSpellings.isEmpty
+        let forms = similar ? PhraseDictionaries([PhraseList.key(words): effectiveSpellings]) : .init()
+        var pattern = PhrasePattern(text: words, similar: similar, dictionaries: forms, targetOwner: Self.key)
         pattern.acceptsSpecificTarget = target == .pause || target == .resume || target == .off ||
             Self.sourcePrefixes.contains(words) || Self.roomPrefixes.contains(PhraseList.key(words))
         return pattern

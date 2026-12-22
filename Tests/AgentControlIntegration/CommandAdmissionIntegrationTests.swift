@@ -488,6 +488,81 @@ import XCTest
         _ = await model.commandFixtureTeardown()
     }
 
+    func testLightsActionMusicStockSpellingsRespectOwnerAndTiming() async throws {
+        let model = try model(Effects(), timing: true)
+        var runs: [String] = []
+        var targets: [MicLightAction.Target] = []
+        XCTAssertTrue(model.recordCommandFixtureDispatch { [weak model] action, _, _ in
+            runs.append(action)
+            targets += model?.fixtureLightTargets ?? []
+        })
+        _ = try XCTUnwrap(model.armCommandFixtureIsolation())
+        model.soundEffects = false
+        model.commandFixtureRunningModel(.nemotron560)
+        model.fixtureLightSwitches(LumaBeatBridge { _, _ in
+            XCTFail("No live light operation"); throw LumaBeatBridge.Failure.unavailable
+        })
+        let primary = "Start Lights Action music"
+        let spellings = ["Start Light Action music", "Start Light Actions music", "Start Lights Actions music"]
+        func effective() throws -> [String] {
+            let inventory = model.commandInventory(settingsRevision: "fixture")
+            let row = try XCTUnwrap(inventory.rows.first { $0.id == MicLightAction.key })
+            let phrase = try XCTUnwrap(row.phrases.first { $0.text == primary })
+            XCTAssertEqual(phrase.configuredSpellings, spellings)
+            return phrase.effectiveSpellings
+        }
+        func check(_ speech: String, matches: Bool) async throws {
+            runs.removeAll()
+            targets.removeAll()
+            let clock: [SpeechOccurrenceTimings.Span] = PhraseMatcher.words(speech).enumerated().map { i, word in
+                (word, 1 + Double(i) * 0.15, 1.12 + Double(i) * 0.15)
+            }
+            let now = Diagnostics.now
+            for count in 2...clock.count {
+                let partial = Array(clock.prefix(count))
+                let last = try XCTUnwrap(partial.last).end
+                let text = partial.map(\.word).joined(separator: " ")
+                XCTAssertTrue(model.commandFixtureFrame(text, reset: count == 2, timings: partial,
+                    capturedAt: now, inputAudioTime: last, liveDeadline: now + 3, nativeCustomGrouping: true, audioTime: last))
+                if count < clock.count { XCTAssertTrue(runs.isEmpty, "Early dispatch for " + text) }
+            }
+            let end = try XCTUnwrap(clock.last).end + 0.4
+            XCTAssertTrue(model.commandFixtureFrame(speech, timings: clock, finalized: true,
+                capturedAt: now, inputAudioTime: end, liveDeadline: now + 3, nativeCustomGrouping: true, audioTime: end))
+            await model.commandFixtureEndingTask?.value
+            XCTAssertEqual(runs, matches ? [MicLightAction.key] : [], speech)
+            XCTAssertEqual(targets, matches ? [.source(.music, true)] : [], speech)
+        }
+        XCTAssertEqual(try effective(), spellings)
+        for phrase in [primary] + spellings { try await check(phrase.lowercased(), matches: true) }
+        for phrase in ["light action music", "start light actions", "start light action movie",
+                       "start light action music lessons", "start action music"] {
+            try await check(phrase, matches: false)
+        }
+        model.similarPhrases = false
+        XCTAssertEqual(try effective(), [])
+        try await check(spellings[0], matches: false)
+        try await check(primary, matches: true)
+        model.similarPhrases = true
+        let music = try XCTUnwrap(CommandSection.lighting.builtIns.first { $0.id == "micLight.music.on" })
+        model.setBuiltIn(music, enabled: false)
+        try await check(spellings[2], matches: false)
+        model.setBuiltIn(music, enabled: true)
+        XCTAssertEqual(try effective(), spellings)
+        let saved = model.phraseDictionaries
+        model.phraseDictionaries[PhraseSlot.zoomInPhrase.rawValue] = [spellings[1]]
+        XCTAssertEqual(try effective(), [spellings[0], spellings[2]])
+        model.phraseDictionaries = saved
+        let command = CustomScriptPhrases.Command(name: "Fixture", phrases: [spellings[0]],
+            executable: "/fixture/never-run", arguments: [], workingDirectory: nil)
+        try FileManager.default.createDirectory(at: CustomScriptPhrases.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode([command]).write(to: CustomScriptPhrases.file)
+        defer { try? FileManager.default.removeItem(at: CustomScriptPhrases.file) }
+        model.loadCustomScriptPhrases()
+        XCTAssertEqual(try effective(), Array(spellings.dropFirst()))
+        _ = await model.commandFixtureTeardown()
+    }
+
     func testLightSwitchSentenceBoundaryAndPartialTurnOff() async throws {
         // The same transcript can contain a distinct command or continued speech.
         for (phrase, gap, playing, wanted) in [

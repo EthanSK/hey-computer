@@ -34,7 +34,10 @@ import Foundation
             row.sentenceTimingEnabled = commandTiming.usesTiming(key, enabled: commandTimingEnabled)
             row.rejectionWordsKey = key
             row.rejectionWords = .init(before: rejection.before, after: rejection.after)
-            row.phrases = lightActions.map { .init(role: "primary", text: $0.words) }
+            row.phrases = lightActions.map {
+                .init(role: "primary", text: $0.words, spellingSource: $0.stockSpellings.isEmpty ? nil : "default",
+                      configuredSpellings: $0.stockSpellings, effectiveSpellings: $0.effectiveSpellings)
+            }
             rows.append(row)
         }
         for index in rows.indices {
