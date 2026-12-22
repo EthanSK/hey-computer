@@ -431,10 +431,41 @@
       }
     },
     {
+      "id": "SPK-STANDALONE",
+      "slot": "silencePhrase",
+      "polarity": "positive",
+      "text": "Silence | | voice",
+      "note": "Only the standalone command is complete before the long pause.",
+      "expect": {
+        "owner": "fixed",
+        "dispatch": [
+          "silenceSpeakers"
+        ],
+        "ranges": [
+          "0..<1"
+        ]
+      }
+    },
+    {
+      "id": "SPK-SPELLING",
+      "slot": "silentPhrase",
+      "polarity": "positive",
+      "text": "Silenced voice",
+      "expect": {
+        "owner": "fixed",
+        "dispatch": [
+          "silenceSpeakers"
+        ],
+        "ranges": [
+          "0..<2"
+        ]
+      }
+    },
+    {
       "id": "SPK-N2",
       "slot": "silentPhrase",
       "polarity": "negative",
-      "text": "Silence | | voice",
+      "text": "Silenced | | voice",
       "expect": {
         "owner": "fixed",
         "dispatch": [],
@@ -479,10 +510,41 @@
       }
     },
     {
+      "id": "SPK2-STANDALONE",
+      "slot": "silencePhrase",
+      "polarity": "positive",
+      "text": "Silence | | chat",
+      "note": "Only the standalone command is complete before the long pause.",
+      "expect": {
+        "owner": "fixed",
+        "dispatch": [
+          "silenceSpeakers"
+        ],
+        "ranges": [
+          "0..<1"
+        ]
+      }
+    },
+    {
+      "id": "SPK2-SPELLING",
+      "slot": "silencePhrase",
+      "polarity": "positive",
+      "text": "Silenced chat",
+      "expect": {
+        "owner": "fixed",
+        "dispatch": [
+          "silenceSpeakers"
+        ],
+        "ranges": [
+          "0..<2"
+        ]
+      }
+    },
+    {
       "id": "SPK2-N2",
       "slot": "silencePhrase",
       "polarity": "negative",
-      "text": "Silence | | chat",
+      "text": "Silenced | | chat",
       "expect": {
         "owner": "fixed",
         "dispatch": [],
