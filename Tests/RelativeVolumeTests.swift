@@ -42,7 +42,7 @@ import CoreAudio
         check(mac("Set volume to forty")==[.absolute(40)],"Mac absolute unchanged")
         check(player("Set Spotify volume to forty")==[.percent(40)],"Spotify absolute unchanged")
         check(player("Spotify volume normal")==[.preset(.normal)],"Normal preset unchanged")
-        for tail in ["plus 101","plus one hundred five","minus thirty point five","plus -10","minus minus ten","plus ten decibels"] {
+        for tail in ["plus 101","plus one hundred five","minus one hundred and twenty","one hundred and one","plus a hundred and fifty","minus thirty point five","plus -10","minus minus ten","plus ten decibels"] {
             check(mac("Set volume "+tail).isEmpty,"Reject invalid Mac amount, sign or unit: "+tail)
             check(player("Spotify volume "+tail).isEmpty,"Reject invalid Spotify amount, sign or unit: "+tail)
         }

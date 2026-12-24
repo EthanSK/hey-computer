@@ -66,6 +66,7 @@ import XCTest
         struct Setup: Decodable {
             var dictionaries: [String: [String]]?; var speakers: [Speaker]?; var inputs: [Input]?; var custom: [String]?
             var customCommands: [[String]]?; var disabled: [String]?
+            var sentenceTiming: Bool?
             // Old saved data is loaded normally rather than passed through new-command
             // conflict validation. Effects still use the constructor-armed sink.
             var existingCustomCommands: [[String]]?
@@ -133,8 +134,24 @@ import XCTest
     private final class InertVideoTransport: VideoBridgeTransport {
         let ledger: Ledger
         var onReply: (@MainActor (VideoBridgeReply) -> Void)?
-        init(ledger: Ledger) { self.ledger = ledger }
-        func post(requestId: String, action: String, issuedAt: Int, seconds: Int?, volumePercent: Int?) { ledger.deny("video.post") }
+        let sentenceTiming: Bool
+        init(ledger: Ledger, sentenceTiming: Bool) {
+            self.ledger = ledger
+            self.sentenceTiming = sentenceTiming
+        }
+        func post(requestId: String, action: String, issuedAt: Int, seconds: Int?, volumePercent: Int?) {
+            // Only timed fixtures need a playback read. Keep refusing every
+            // media action, including one hidden in a timing test.
+            guard sentenceTiming, action == "playbackStatus", seconds == nil, volumePercent == nil else {
+                ledger.deny("video.post")
+                return
+            }
+            Task { @MainActor [onReply] in
+                onReply?(.init(requestId: requestId, action: action, state: "done", changed: false,
+                    protocolVersion: 1, capabilities: ["videoPlaybackStateV1", "hostVideoPlaybackStateV1", "relayVideoPlaybackStateV1"],
+                    playing: false, paused: true, confirmed: true, observedAt: issuedAt))
+            }
+        }
     }
     // OI-178/OI-186 (Chrome Zoom): the regression fixture never posts a tab-zoom request; any
     // attempt is a ledger denial. — Claude Opus 5.5
@@ -221,7 +238,7 @@ import XCTest
     // Owned preferences for one row, written before construction so the model reads them in its
     // stored defaults instead of being mutated afterwards. Only this process's app domain inside
     // the validated profile is cleared; XCTest's own keys are left alone.
-    private func resetOwnedPreferences() {
+    private func resetOwnedPreferences(sentenceTiming: Bool = false) {
         let defaults = UserDefaults.standard
         for key in defaults.persistentDomainKeys() { defaults.removeObject(forKey: key) }
         try? FileManager.default.removeItem(at: CustomScriptPhrases.file)   // Inside the profile (validated).
@@ -230,13 +247,14 @@ import XCTest
         defaults.set(true, forKey: "similarPhrases")
         // The exhaustive literal registry witnesses retain their explicit supported policy;
         // CommandAdmissionIntegrationTests separately exercises default sentence timing.
-        defaults.set(false, forKey: CommandTimingSettings.enabledPreferenceKey)
+        defaults.set(sentenceTiming, forKey: CommandTimingSettings.enabledPreferenceKey)
         // Astra r10 02:02 note: listener.stop() in teardown would otherwise schedule a transcript
         // archive boundary on the archive's private queue, outside the model's task list.
         defaults.set(false, forKey: "saveTranscripts")
     }
 
     fileprivate func makeRow(_ id: String, profile: CommandFixtureProfile, disabledCommands: Set<String> = [],
+                         sentenceTiming: Bool = false,
                          appNames: [String] = ["Fixture"],
                          appFixture: ((inout DesktopCommands.Environment) -> Void)? = nil,
                          execution: CommandFixtureExecution = .sink, soundEffects: Bool = false,
@@ -244,7 +262,7 @@ import XCTest
                          constructionProbe: (@MainActor (CommandFixtureDependencies, CommandFixtureConstruction) throws -> Void)? = nil,
                          microphones: MicrophoneInputs.Hardware? = nil, docked: Bool = false,
                          sink: @escaping (String, String, UUID) -> Void) throws -> Row {
-        resetOwnedPreferences()
+        resetOwnedPreferences(sentenceTiming: sentenceTiming)
         UserDefaults.standard.set(soundEffects, forKey: "soundEffects")
         for key in [PhraseList.defaultsKey, "phraseDictionaries", CommandAvailability.preferenceKey,
                     SpeakerOutputSettings.defaultsKey, SwitchInputNamedMicrophones.defaultsKey] {
@@ -331,7 +349,7 @@ import XCTest
         let dependencies = CommandFixtureDependencies(
             voice: NativeVoice(transport: transport, diagnostics: nil),
             speechModels: SpeechModelLibrary(preview: [.nemotron560: .init(availability: .bundled), .appleLocal: .init(availability: .system)]),
-            videoBridge: VideoBridge(transport: InertVideoTransport(ledger: ledger), now: { 0 }, schedule: { _, _ in {} }),
+            videoBridge: VideoBridge(transport: InertVideoTransport(ledger: ledger, sentenceTiming: sentenceTiming), now: { 0 }, schedule: { _, _ in {} }),
             listeningAccess: .init(permission: { .authorized },
                 authorize: { ledger.deny("listening.authorize"); throw Denied(name: "listening.authorize") },
                 start: { ledger.deny("listening.start"); throw Denied(name: "listening.start") }),
@@ -1598,7 +1616,8 @@ import XCTest
         let runs = Runs()
         let disabledSlots = (item.setup?.disabled ?? []).map { PhraseSlot(rawValue: $0) }
         let disabledIDs = Set(disabledSlots.compactMap { $0.flatMap { HomeCommand.containing($0)?.id } })
-        let row = try makeRow(item.id, profile: profile, disabledCommands: disabledIDs) { action, target, id in runs.record(action, target, id) }
+        let row = try makeRow(item.id, profile: profile, disabledCommands: disabledIDs,
+                              sentenceTiming: item.setup?.sentenceTiming ?? false) { action, target, id in runs.record(action, target, id) }
         // OI194: cues are enabled only for this row's fake players, after both cue factories, the
         // custom resolver and the recorder were bound at construction; the next row's owned
         // preferences reset it before its own construction. No audio device is reached.

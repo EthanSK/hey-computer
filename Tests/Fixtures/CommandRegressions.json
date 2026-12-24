@@ -5215,7 +5215,11 @@
         "owner": "integration",
         "dispatch": [],
         "refusal": "Incomplete or invalid Hue adjustment"
-      }
+      },
+      "setup": {
+        "sentenceTiming": true
+      },
+      "note": "With sentence timing on, the next word cancels a complete colour."
     },
     {
       "id": "HCL-07",
@@ -5240,6 +5244,53 @@
       "final": true,
       "tags": [
         "incomplete"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "Incomplete or invalid Hue adjustment"
+      }
+    },
+    {
+      "id": "HCL-09",
+      "slot": "lightColourPhrase",
+      "polarity": "positive",
+      "text": "Light colour red carpet",
+      "final": true,
+      "tags": [
+        "value"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightColourPhrase:red"
+        ]
+      },
+      "note": "With timing explicitly off, a complete colour can be embedded in other words."
+    },
+    {
+      "id": "HCL-10",
+      "slot": "lightColourPhrase",
+      "polarity": "negative",
+      "text": "Light colour warm blue",
+      "final": true,
+      "tags": [
+        "incomplete"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "Incomplete or invalid Hue adjustment"
+      }
+    },
+    {
+      "id": "HBR-09",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "negative",
+      "text": "Light brightness minus one hundred and two",
+      "final": true,
+      "tags": [
+        "above"
       ],
       "expect": {
         "owner": "integration",

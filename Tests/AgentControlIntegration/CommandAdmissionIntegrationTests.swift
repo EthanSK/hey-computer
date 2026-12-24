@@ -505,12 +505,16 @@ import XCTest
                 (word, 1 + Double(i) * 0.15, 1.12 + Double(i) * 0.15)
             }
             let now = Diagnostics.now
-            for i in 2...words.count {
+            // A timed command must survive every prefix without acting.
+            // Literal mode accepts the first complete input immediately, so
+            // submit the whole number as a single recognition in that case.
+            let firstFrame = model.commandTimingEnabled ? 2 : words.count
+            for i in firstFrame...words.count {
                 let partial = Array(words.prefix(i)), last = try XCTUnwrap(partial.last).end
-                XCTAssertTrue(model.commandFixtureFrame(partial.map(\.word).joined(separator: " "), reset: i == 2,
+                XCTAssertTrue(model.commandFixtureFrame(partial.map(\.word).joined(separator: " "), reset: i == firstFrame,
                     timings: partial, capturedAt: now, inputAudioTime: last, liveDeadline: now + 3,
                     nativeCustomGrouping: true, audioTime: last))
-                XCTAssertTrue(runs.isEmpty, speech)
+                if model.commandTimingEnabled { XCTAssertTrue(runs.isEmpty, speech) }
             }
             let end = try XCTUnwrap(words.last).end + 0.4
             for _ in 0..<2 {
@@ -545,6 +549,13 @@ import XCTest
                        "light brightness ten minutes", "light colour twenty", "light brightness zero"] {
             try await check(phrase, [])
         }
+        model.commandTimingEnabled = false
+        try await check("light brightness one hundred and twenty", [])
+        try await check("light brightness plus a hundred and five", [])
+        try await check("light colour minus one hundred and one", [])
+        try await check("light colour warm blue", [])
+        try await check("light colour red carpet", [colour + "=red"])
+        model.commandTimingEnabled = true
         model.similarPhrases = false
         try await check("set light color orange", [])
         try await check("set light colour orange", [colour + "=orange"])

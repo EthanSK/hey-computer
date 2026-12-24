@@ -184,6 +184,11 @@ enum VolumeCommandGrammar {
         if ["to", "two", "too"].contains(words[safe: valueStart] ?? ""), CommandNumber.read(words, at: valueStart + 1) != nil { valueStart += 1 }
         guard let number = CommandNumber.read(words, at: valueStart), percentRange.contains(number.value) else { return nil }
         var end = valueStart + number.words
+        // “Light brightness one hundred and twenty” is one out-of-range
+        // amount. Never truncate it to 100, even with sentence timing off.
+        // A real following command (“... one hundred and play music”) is separate.
+        if words[end - 1] == "hundred", words[safe: end] == "and",
+           CommandNumber.read(words, at: end + 1) != nil { return nil }
         // Minus signs are discarded by the shared word tokenizer; inspect
         // the original value boundary rather than accidentally setting +5.
         // REGRESSION VOL-N5: “Set volume - 5” put a space between the sign and the value, so
