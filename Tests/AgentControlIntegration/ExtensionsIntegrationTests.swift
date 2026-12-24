@@ -308,6 +308,7 @@ import XCTest
         XCTAssertEqual(all.map(\.id).sorted(), HomeCommand.all.map(\.id).sorted())
         XCTAssertEqual(all.first?.slots.first, .wakePhrase)
         XCTAssertEqual(HomeIntegration.audio.commands, [.speakerOutput])
+        XCTAssertEqual(HomeIntegration.hue.commands.flatMap(\.slots), [.lightBrightnessPhrase, .lightColourPhrase])
         XCTAssertEqual(HomeIntegration.agentFlow.commands.flatMap(\.slots),
                        [.agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase])
         XCTAssertEqual(HomeIntegration.spotify.commands.flatMap(\.slots), [.spotifyVolumePhrase])

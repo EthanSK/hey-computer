@@ -80,6 +80,22 @@
     "setZoomPhrase": [
       "value",
       "invalid"
+    ],
+    "lightBrightnessPhrase": [
+      "min",
+      "max",
+      "below",
+      "above",
+      "relative",
+      "history",
+      "incomplete"
+    ],
+    "lightColourPhrase": [
+      "value",
+      "relative",
+      "history",
+      "invalid",
+      "incomplete"
     ]
   },
   "cases": [
@@ -4892,6 +4908,256 @@
         ]
       },
       "note": "A valid saved command predating the new article spelling keeps ownership. Show life transcription is already reserved by the historical Show app prefix, so it cannot establish prior working script behavior."
+    },
+    {
+      "id": "HBR-01",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "positive",
+      "text": "Set light brightness to one",
+      "final": true,
+      "tags": [
+        "min"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightBrightnessPhrase:1"
+        ]
+      }
+    },
+    {
+      "id": "HBR-02",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "positive",
+      "text": "Light brightness one hundred",
+      "final": true,
+      "tags": [
+        "max"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightBrightnessPhrase:100"
+        ]
+      }
+    },
+    {
+      "id": "HBR-03",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "negative",
+      "text": "Light brightness zero",
+      "final": true,
+      "tags": [
+        "below"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "Incomplete or invalid Hue adjustment"
+      }
+    },
+    {
+      "id": "HBR-04",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "negative",
+      "text": "Light brightness one hundred and twenty",
+      "final": true,
+      "tags": [
+        "above"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "Incomplete or invalid Hue adjustment"
+      }
+    },
+    {
+      "id": "HBR-05",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "positive",
+      "text": "Light brightness plus ten",
+      "final": true,
+      "tags": [
+        "relative"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightBrightnessPhrase:relative:10"
+        ]
+      }
+    },
+    {
+      "id": "HBR-06",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "positive",
+      "text": "Set light brightness minus five",
+      "final": true,
+      "tags": [
+        "relative"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightBrightnessPhrase:relative:-5"
+        ]
+      }
+    },
+    {
+      "id": "HBR-07",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "positive",
+      "text": "Light brightness undo",
+      "final": true,
+      "tags": [
+        "history"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightBrightnessPhrase:undo"
+        ]
+      }
+    },
+    {
+      "id": "HBR-08",
+      "slot": "lightBrightnessPhrase",
+      "polarity": "negative",
+      "text": "Light brightness minus",
+      "final": true,
+      "tags": [
+        "incomplete"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "Incomplete or invalid Hue adjustment"
+      }
+    },
+    {
+      "id": "HCL-01",
+      "slot": "lightColourPhrase",
+      "polarity": "positive",
+      "text": "Set light color to warm white",
+      "final": true,
+      "tags": [
+        "value"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightColourPhrase:warm white"
+        ]
+      }
+    },
+    {
+      "id": "HCL-02",
+      "slot": "lightColourPhrase",
+      "polarity": "positive",
+      "text": "Light colour blue",
+      "final": true,
+      "tags": [
+        "value"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightColourPhrase:blue"
+        ]
+      }
+    },
+    {
+      "id": "HCL-03",
+      "slot": "lightColourPhrase",
+      "polarity": "positive",
+      "text": "Light colour minus ten",
+      "final": true,
+      "tags": [
+        "relative"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightColourPhrase:relative:-10"
+        ]
+      }
+    },
+    {
+      "id": "HCL-04",
+      "slot": "lightColourPhrase",
+      "polarity": "positive",
+      "text": "Light colour plus twenty",
+      "final": true,
+      "tags": [
+        "relative"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightColourPhrase:relative:20"
+        ]
+      }
+    },
+    {
+      "id": "HCL-05",
+      "slot": "lightColourPhrase",
+      "polarity": "positive",
+      "text": "Light colour redo",
+      "final": true,
+      "tags": [
+        "history"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "lightColourPhrase:redo"
+        ]
+      }
+    },
+    {
+      "id": "HCL-06",
+      "slot": "lightColourPhrase",
+      "polarity": "negative",
+      "text": "Light colour red carpet",
+      "final": true,
+      "tags": [
+        "invalid"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "Incomplete or invalid Hue adjustment"
+      }
+    },
+    {
+      "id": "HCL-07",
+      "slot": "lightColourPhrase",
+      "polarity": "negative",
+      "text": "Light colour twenty",
+      "final": true,
+      "tags": [
+        "invalid"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "Incomplete or invalid Hue adjustment"
+      }
+    },
+    {
+      "id": "HCL-08",
+      "slot": "lightColourPhrase",
+      "polarity": "negative",
+      "text": "Light colour warm",
+      "final": true,
+      "tags": [
+        "incomplete"
+      ],
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "Incomplete or invalid Hue adjustment"
+      }
     }
   ]
 }

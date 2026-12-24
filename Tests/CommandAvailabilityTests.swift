@@ -4,7 +4,9 @@ import Foundation
 @main enum CommandAvailabilityTests {
     static func main() {
         let commands = HomeCommand.all
-        precondition(commands.count == 33)
+        precondition(commands.count == 35)
+        precondition(HomeCommand.containing(.lightBrightnessPhrase)?.slots == [.lightBrightnessPhrase])
+        precondition(HomeCommand.containing(.lightColourPhrase)?.slots == [.lightColourPhrase])
         precondition(HomeCommand.containing(.sendAgentFlowPhrase)?.slots == [.sendAgentFlowPhrase])
         precondition(HomeCommand.containing(.sendAgentFlowPhrase) != HomeCommand.containing(.agentFlowPhrase))
         precondition(HomeCommand.containing(.agentFlowPhrase)?.id == PhraseSlot.agentFlowPhrase.rawValue)
