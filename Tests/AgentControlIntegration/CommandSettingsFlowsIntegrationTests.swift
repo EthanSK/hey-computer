@@ -127,7 +127,14 @@ import XCTest
         let path = try fixture("Moveable script", in: home, "#!/bin/sh\nexit 0\n")
         let original = CustomScriptPhrases.Command(name: "Fixture", phrases: ["Run blue fixture"], executable: path,
                                                   arguments: ["--flag", "two words"], workingDirectory: home.path)
-        XCTAssertEqual(Set(CommandSection.choices.map(\.id)).count, 12)
+        // Each Mac group and integration, including Philips Hue, must be
+        // available exactly once when moving a custom command.
+        let ids = CommandSection.choices.map(\.id)
+        XCTAssertEqual(Set(ids).count, ids.count)
+        for group in MacCommandGroup.allCases { XCTAssertTrue(ids.contains(group.section.id)) }
+        for integration in HomeIntegration.allCases { XCTAssertTrue(ids.contains(integration.section.id)) }
+        XCTAssertTrue(CommandSection.choices.contains(.lighting))
+        XCTAssertTrue(CommandSection.choices.contains(.notifications))
         XCTAssertEqual(CommandSection.choices.last, .custom)
         XCTAssertEqual(CommandSection.resolve("retired"), .custom)
         for heading in CommandSection.choices {

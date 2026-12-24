@@ -1014,7 +1014,8 @@ import FluidAudio
                 switch slot {
                 case .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase: text = "Fixture Editor " + text
                 case .switchAppPhrase, .openAppPhrase: text += " Fixture Editor"; action = "app"
-                case .spotifyVolumePhrase, .outputVolumePhrase, .youtubeVolumePhrase: text += " plus ten"
+                case .spotifyVolumePhrase, .outputVolumePhrase, .youtubeVolumePhrase, .lightBrightnessPhrase: text += " plus ten"
+                case .lightColourPhrase: text += " warm white"
                 case .setSpeedPhrase: text += " fast"
                 // Set zoom alone is unfinished; its amount completes it. — Claude Opus 5.5
                 case .setZoomPhrase: text += " 150"
