@@ -82,6 +82,17 @@ FEATURES = {
         "During a Voice call, spoken reply capture is unavailable. With supported notifications, Shut up stops that announcement and closes the panel without sending anything.",
         ("Read the client requirements","https://github.com/EthanSK/hey-mac/blob/main/docs/notification-replies.md"),
         [("Reply","Listening","The draft belongs to the original chat."),("Cancel reply","Discarded","No reply is sent."),("Open chat","Original chat","Open the conversation that notified you.")]),
+    "philips-hue": (
+        "Philips Hue", "A little brighter. A little warmer.",
+        "Brighten the lights or switch to warm white. Lights that are off stay off.",
+        "Say “Light brightness plus ten” and a lamp at 40% goes to 50%. A lamp at 60% goes to 70%. Say “Set light brightness to forty” to bring both to 40%.",
+        ["Connect your Hue Bridge to the same network as your Mac. Install Node.js 22 or later.",
+         "On Home, open Commands → Lights Action. Click the gear beside Microphone lights and open Connect a Hue Bridge. Enter the address, press the button on the bridge and click Connect.",
+         "Pause any lighting effects. Check Philips Hue under Commands, turn on the lamps you want to adjust and say “Light colour blue”."],
+        "Brightness ranges from 1% to 100%. On colour lights, “Light colour plus ten” moves a tenth of the way around the colour wheel. “Light colour minus ten” goes the other way. Say “Light brightness undo” or “Light colour undo” to go back one step.",
+        INSTALL, [("Light brightness plus ten","50%","A lamp at 40% gets a little brighter."),
+                  ("Light brightness minus ten","30%","A lamp at 40% gets a little dimmer."),
+                  ("Light colour blue","Blue","The lamp changes colour and keeps its brightness.")]),
     "music-lights": (
         "Music lights", "Give music its own lighting.",
         "Let a song fill the room while a few lamps pick up your voice.",
@@ -129,6 +140,7 @@ def icon(key):
         'spotify':'M9 18a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0V6l11-2v12a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M9 10l11-2',
         'speaker-destinations':'M5 20V4q0-2 2-2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2Zm11-5a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 6v1',
         'notification-replies':'M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 4v-4q-1 0-1-2V6q0-2 2-2ZM7 9h10M7 13h6',
+        'philips-hue':'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
         'music-lights':'M2 13h4l3-9 5 16 3-9 2 2h3',
         'lights-action':'M10 21h4M8 17C8 13 5 13 5 9a7 7 0 1 1 14 0c0 4-3 4-3 8ZM12 17v-6'
     }
