@@ -287,7 +287,7 @@ private extension PhraseSlot {
         case .lightBrightnessPhrase: return "1…100% or plus/minus 1…100 percentage points, or undo/redo"
         case .lightColourPhrase: return HueColour.allCases.map(\.rawValue).joined(separator: "/") + " or plus/minus 1…100% of a turn, or undo/redo"
         case .setZoomPhrase: return "25…500% or undo/redo (Chrome tab)"
-        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return "running app name BEFORE the phrase (Agentic Mouse)"
+        case .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase: return "running app name BEFORE the phrase (Agentic Mouse)"
         case .switchAppPhrase, .openAppPhrase: return "app name, up to \(AppCommandDetector.maximumNameWords) words"
         case .showChatPhrase: return (model.showChatPinnedOnly ? "pinned " : "") + "chat title, up to \(ShowChatPhrase.maximumTitleWords) words"
         case .switchInputPhrase: return "[microphone name]"
@@ -311,7 +311,7 @@ private extension PhraseSlot {
         case .silentPhrase, .silencePhrase: return ["shortcut.silenceSpeakers"]
         case .unsilencePhrase: return ["shortcut.unsilenceSpeakers"]
         case .showVoicePhrase: return ["voice.show"]
-        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return ["desktop.snap"]
+        case .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase: return ["desktop.snap"]
         case .switchAppPhrase, .openAppPhrase: return ["desktop.open"]
         case .switchInputPhrase: return ["input.selectConfigured"]
         case .zoomInPhrase, .zoomOutPhrase: return ["desktop.zoom"]

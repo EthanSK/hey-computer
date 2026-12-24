@@ -1716,8 +1716,8 @@ private extension PhraseSlot {
         case .rewindVideoPhrase, .rewindFivePhrase, .rewindTenPhrase: return "Jumps back in the browser video through Agent Flow. Say a phrase followed by a number of seconds."
         case .pauseMusicPhrase: return "Presses the Mac’s Play/Pause key. If the current media is already paused, it can resume."
         case .playMusicPhrase: return "Leaves Spotify or Apple Music playing when Hey Mac can check it. Otherwise, the Mac’s Play/Pause key can also pause playback."
-        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase:
-            return "Say a running app’s name, then left half, right half or full screen. Full fills the space above the Dock on the same display. Requires Agentic Mouse 1.3.65 or later with Accessibility access."
+        case .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase:
+            return "Say “Codex window right” or “Safari top half”. Choose left, right, top, bottom or full. Full fills the usable space on the same display. Agentic Mouse needs Accessibility access. Top and bottom require version 1.4.23 or later."
         case .switchAppPhrase, .openAppPhrase: return "Say a phrase followed by an app name. Hey Mac opens it or brings it forward."
         case .switchInputPhrase: return "Switches the Mac microphone. Say a phrase followed by the name of a microphone you’ve added in this command’s settings. On its own, the phrase uses your command microphone or the choice in those settings. Speaker output stays the same."
         // OI-178/OI-186 (Chrome Zoom): drafted by Claude Sonnet per the product-copy guide's tooltip

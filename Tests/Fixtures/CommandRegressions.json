@@ -2520,7 +2520,7 @@
       "expect": {
         "owner": "integration",
         "dispatch": [],
-        "refusal": "half is required"
+        "refusal": "a direction needs window or half"
       }
     },
     {
@@ -2548,8 +2548,96 @@
       "expect": {
         "owner": "integration",
         "dispatch": [],
-        "refusal": "half is required"
+        "refusal": "a direction needs window or half"
       }
+    },
+    {
+      "id": "SNAP-LEFT-WINDOW",
+      "slot": "leftHalfPhrase",
+      "polarity": "positive",
+      "text": "Fixture window left",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "leftHalfPhrase:fixture.active"
+        ]
+      },
+      "arguments": [
+        "Fixture"
+      ]
+    },
+    {
+      "id": "SNAP-RIGHT-WINDOW",
+      "slot": "rightHalfPhrase",
+      "polarity": "positive",
+      "text": "Fixture window right",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "rightHalfPhrase:fixture.active"
+        ]
+      },
+      "arguments": [
+        "Fixture"
+      ]
+    },
+    {
+      "id": "SNAP-TOP-N1",
+      "slot": "topHalfPhrase",
+      "polarity": "negative",
+      "text": "Fixture top",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "a direction needs window or half"
+      }
+    },
+    {
+      "id": "SNAP-TOP-WINDOW",
+      "slot": "topHalfPhrase",
+      "polarity": "positive",
+      "text": "Fixture window top",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "topHalfPhrase:fixture.active"
+        ]
+      },
+      "arguments": [
+        "Fixture"
+      ]
+    },
+    {
+      "id": "SNAP-BOTTOM-N1",
+      "slot": "bottomHalfPhrase",
+      "polarity": "negative",
+      "text": "Fixture bottom",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [],
+        "refusal": "a direction needs window or half"
+      }
+    },
+    {
+      "id": "SNAP-BOTTOM-WINDOW",
+      "slot": "bottomHalfPhrase",
+      "polarity": "positive",
+      "text": "Fixture window bottom",
+      "final": true,
+      "expect": {
+        "owner": "integration",
+        "dispatch": [
+          "bottomHalfPhrase:fixture.active"
+        ]
+      },
+      "arguments": [
+        "Fixture"
+      ]
     },
     {
       "id": "SNAP-FULL-01",

@@ -1130,7 +1130,9 @@ import XCTest
             }
         }
         for (phrase, key) in [("Open Code", "app"), ("Speak", "unsilenceSpeakers"),
-                              ("Codex right half", "rightHalfPhrase")] {
+                              ("Codex right half", "rightHalfPhrase"), ("Codex window right", "rightHalfPhrase"),
+                              ("Codex window left", "leftHalfPhrase"), ("Codex window top", "topHalfPhrase"),
+                              ("Codex window bottom", "bottomHalfPhrase")] {
             for playing in [true, false] {
                 check("now we " + phrase, nil, gap: 0.299, playing: playing)
                 check("now we " + phrase, key, gap: 0.300, playing: playing)
@@ -1143,7 +1145,8 @@ import XCTest
         XCTAssertTrue(restore.beforeAndAfterPhrases?.contains("Speak") == true)
         let voice = try inventory.result(profile: .local, view: .voice, cursor: nil)
         XCTAssertTrue((voice["text"] as? String)?.contains("beforeAndAfterPhrases") == true)
-        XCTAssertEqual(inventory.rows.filter { $0.operationRefs.contains("desktop.snap") }.count, 3)
+        XCTAssertEqual(Set(inventory.rows.filter { $0.operationRefs.contains("desktop.snap") }.map(\.id)),
+                       ["leftHalfPhrase", "rightHalfPhrase", "topHalfPhrase", "bottomHalfPhrase", "fullWindowPhrase"])
         for row in inventory.rows where row.operationRefs.contains("desktop.snap") || row.id == "openAppPhrase" {
             XCTAssertTrue(row.active)
             XCTAssertEqual(row.sentenceTimingEffective, "both")
@@ -1155,9 +1158,12 @@ import XCTest
             for suffix in ["right", "write", "writ", "rite", "wright"] {
                 check("Chrome " + suffix + " half", "rightHalfPhrase", playing: playing, app: chrome)
                 check("Google Chrome " + suffix + " half", "rightHalfPhrase", playing: playing, app: chrome)
+                check("Chrome window " + suffix, "rightHalfPhrase", playing: playing, app: chrome)
                 check("Chrome " + suffix, nil, playing: playing)
                 check(suffix + " half", nil, playing: playing)
             }
+            check("Visual Studio Code window bottom", "bottomHalfPhrase", playing: playing, app: "com.microsoft.VSCode")
+            check("Google Chrome top half", "topHalfPhrase", playing: playing, app: chrome)
             check("Visual Studio Code write half", "rightHalfPhrase", playing: playing, app: "com.microsoft.VSCode")
             check("now we Chrome write half", nil, gap: 0.299, playing: playing)
             check("now we Chrome write half", "rightHalfPhrase", gap: 0.300, playing: playing, app: chrome)
@@ -1169,12 +1175,15 @@ import XCTest
         let previous = model.similarPhrases
         model.similarPhrases = false
         check("Chrome write half", nil)
+        check("Chrome window write", nil)
+        check("Codex window right", "rightHalfPhrase")
         check("Chrome right half", "rightHalfPhrase", app: chrome)
         model.similarPhrases = previous
         check("Codex left half", "leftHalfPhrase")
         check("Code X left half", "leftHalfPhrase")
-        for suffix in ["full", "fullscreen", "full screen"] { check("Codex " + suffix, "fullWindowPhrase") }
-        for phrase in ["Codex left", "Codex right", "full screen", "right half", "unknown right half",
+        for suffix in ["full", "fullscreen", "full screen", "window full", "window fullscreen", "window full screen"] { check("Codex " + suffix, "fullWindowPhrase") }
+        for phrase in ["Codex top", "Codex bottom", "Codex window", "window top", "Codex window bottom of the page",
+                       "Unknown window right", "Codex left", "Codex right", "full screen", "right half", "unknown right half",
                        "now we show Code", "now we switch to Code", "now we speak again", "now we open Code", "we speak freely"] {
             check(phrase, nil)
         }
@@ -1186,6 +1195,9 @@ import XCTest
         model.setCommandTimingMode(.inherited, key: PhraseSlot.unsilencePhrase.rawValue)
         model.setCommandEnabled(false, command: try XCTUnwrap(HomeCommand.containing(.rightHalfPhrase)))
         check("Codex right half", nil)
+        check("Codex window right", nil)
+        check("Codex window top", nil)
+        check("Codex bottom half", nil)
         model.setCommandEnabled(true, command: try XCTUnwrap(HomeCommand.containing(.rightHalfPhrase)))
         _ = await model.commandFixtureTeardown()
     }
@@ -1243,6 +1255,8 @@ import XCTest
         XCTAssertTrue(matches([app], scripts, text: "Codex write half").isEmpty)
         XCTAssertTrue(matches([app, other], text: "Codex write half").isEmpty)
         XCTAssertEqual(matches([app], scripts, text: "Codex writ half").first?.placement, .right)
+        XCTAssertFalse(WindowPlacement.valid(["window", "left"][...], for: .top))
+        XCTAssertFalse(WindowPlacement.valid(["right"][...], for: .full))
         XCTAssertFalse(WindowPlacement.valid(["left"][...], for: .left))
         XCTAssertFalse(WindowPlacement.valid(["right"][...], for: .right))
     }
@@ -1267,9 +1281,10 @@ import XCTest
             let result = await desktop.snap(app, to: .left, using: send)
             XCTAssertEqual(result, .noWindow)
         }
-        XCTAssertEqual(sent, ["left", "right", "full"])
+        XCTAssertEqual(sent, ["left", "right", "top", "bottom", "full"])
         let id = UUID(), receipt = Data("\(id) ok\n".utf8)
         XCTAssertEqual(AgenticMouseSnap.reply(receipt, id: id), .ok)
+        XCTAssertEqual(AgenticMouseSnap.reply(Data("\(id) invalid\n".utf8), id: id), .invalid)
         XCTAssertEqual(AgenticMouseSnap.reply(receipt, id: UUID()), .uncertain)
     }
 

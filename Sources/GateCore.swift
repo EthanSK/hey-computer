@@ -104,9 +104,9 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     // other slot keeps its relative order, saved key, sound and matching priority. — Claude Opus 5.5
     case switchAppPhrase, openAppPhrase, switchInputPhrase, zoomInPhrase, zoomOutPhrase, setZoomPhrase, showVoicePhrase, backPhrase, forwardPhrase, setSpeedPhrase, showTranscriptionPhrase, codexWidthHalfPhrase, codexWidePhrase, showChatPhrase
     case agentFlowPhrase, stopAgentFlowPhrase, sendAgentFlowPhrase
-    case leftHalfPhrase, rightHalfPhrase, fullWindowPhrase
+    case leftHalfPhrase, rightHalfPhrase, topHalfPhrase, bottomHalfPhrase, fullWindowPhrase
     var isHueControl: Bool { self == .lightBrightnessPhrase || self == .lightColourPhrase }
-    var isWindowSize: Bool { self == .leftHalfPhrase || self == .rightHalfPhrase || self == .fullWindowPhrase }
+    var isWindowSize: Bool { self == .leftHalfPhrase || self == .rightHalfPhrase || self == .topHalfPhrase || self == .bottomHalfPhrase || self == .fullWindowPhrase }
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -138,6 +138,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .switchInputPhrase: return "Switch input phrase"
         case .leftHalfPhrase: return "Left half phrase"
         case .rightHalfPhrase: return "Right half phrase"
+        case .topHalfPhrase: return "Top half phrase"
+        case .bottomHalfPhrase: return "Bottom half phrase"
         case .fullWindowPhrase: return "Full window phrase"
         case .zoomInPhrase: return "Zoom in phrase"
         case .zoomOutPhrase: return "Zoom out phrase"
@@ -162,7 +164,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     }
     var example: String? {
         switch self {
-        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return "Say a running app’s name first, like “Safari right half” or “Safari full”. Requires Agentic Mouse."
+        case .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase: return "Say a running app’s name first, like “Safari window right” or “Safari top half”. Requires Agentic Mouse."
         case .switchAppPhrase: return "Say a phrase followed by an app name."
         case .rewindVideoPhrase: return "A phrase with a duration uses that duration."
         case .lightBrightnessPhrase: return "Say a level from 1 to 100. \(Self.volumeChangeHelp) \(historyHelp)"
@@ -212,6 +214,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .switchInputPhrase: return "Switch input"
         case .leftHalfPhrase: return "Left half"
         case .rightHalfPhrase: return "Right half"
+        case .topHalfPhrase: return "Top half"
+        case .bottomHalfPhrase: return "Bottom half"
         case .fullWindowPhrase: return "Full"
         case .zoomInPhrase: return "Zoom in"
         case .zoomOutPhrase: return "Zoom out"
@@ -272,7 +276,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         + voiceSlots.filter { $0 != .wakePhrase && $0 != .sleepPhrase }
     // The Mac group's own order: Switch input, then Switch/Open app. Home lists it after
     // Voice, video and music, directly below Switch audio (see HomeCommand.all). — Claude Opus 5.5
-    static let homeAppSlots: [PhraseSlot] = [.switchInputPhrase, .switchAppPhrase, .openAppPhrase, .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase, .agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase]
+    static let homeAppSlots: [PhraseSlot] = [.switchInputPhrase, .switchAppPhrase, .openAppPhrase, .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase, .agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase]
     // Ethan requested personal window scripts, not built-in commands. Keep stored keys
     // readable, but remove their Home rows and automatic command ownership.
     // Found by Ethan. Fixed by GPT-6.1 Sol. — GPT-6.1 Sol
@@ -338,6 +342,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     // Literal recognition forms keyed to shipped trigger text. A row must exist in the
     // current configuration before its forms participate, and deleting it stays effective.
     private static let stockSpellingAdditions: [Self: [String: [String]]] = {
+        let right = ["Write", "Writ", "Rite", "Wright"]
         var rows: [Self: [String: [String]]] = [
             .wakePhrase: ["Hello Chat": ["Hello Shat"], "Hey Chat": ["Hey Chad", "Hay Chat", "Hey Chatt"],
                           "Start chat": ["Start chatt", "Start the chat"]],
@@ -414,7 +419,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
             // “Chrome right half” was transcribed as “Chrome write half”.
             // Keep these complete suffixes local to window sizing. Never rewrite
             // “write” in dictation, an app name or another command.
-            .rightHalfPhrase: ["Right half": ["Write half", "Writ half", "Rite half", "Wright half"]],
+            .rightHalfPhrase: ["Right half": right.map { $0 + " half" },
+                               "Window right": right.map { "Window " + $0 }],
             .showTranscriptionPhrase: ["Show live transcription": ["Show the live transcription", "Show life transcription", "Show the life transcription"]],
             .agentFlowPhrase: ["Start Agent Flow": ["Start Agents flow", "Start Agentflow", "Start Agent flo", "Start Asian flow"]],
             .stopAgentFlowPhrase: ["Stop Agent Flow": ["Stop Agents flow", "Stop Agentflow", "Stop Agent flo", "Stop Asian flow"]],
@@ -480,7 +486,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .forwardPhrase: return .forward
         case .switchAppPhrase, .openAppPhrase: return .app
         case .switchInputPhrase: return .switchInput
-        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return .windowSnap
+        case .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase: return .windowSnap
         case .zoomInPhrase: return .zoomIn
         case .zoomOutPhrase: return .zoomOut
         case .setZoomPhrase: return .setZoom
@@ -771,6 +777,7 @@ enum PhraseList {
     static let editableShortFormsKey = "appShortFormsAreEditable"
     static let outputVolumeShortPhraseDefaultsKey = "outputVolumeShortPhrase20261207"
     private static let speakerSpeakDefaultsKey = "speakerSpeakPhrase20261219"
+    private static let windowDirectionDefaultsKey = "windowDirectionDefaults20261224"
     private static let hueShortDefaultsKey = "hueLightShortPhrases20261224"
     private static let speakerSilenceDefaultsKey = "speakerSilencePhrase20261222"
     static let outputVolumePrimaryDefaultsKey = "outputVolumePrimary20261208"
@@ -861,7 +868,12 @@ enum PhraseList {
             // Both requested absolute forms are editable rows and work with spellings off.
             // A later deleted row stays deleted; this is not a second phrase source. — GPT-6.1 Sol
             ("setZoomShortPhrase20261209", [(.setZoomPhrase, ["Zoom"])]),
-            ("windowSizeDefaults20261220", [(.fullWindowPhrase, ["Fullscreen", "Full screen"])])
+            ("windowSizeDefaults20261220", [(.fullWindowPhrase, ["Fullscreen", "Full screen"])]),
+            // “Codex window right” selects the same action as “Codex right half”.
+            // Seed once so removing a phrase or editing it survives a restart.
+            (windowDirectionDefaultsKey, [(.leftHalfPhrase, ["Window left"]), (.rightHalfPhrase, ["Window right"]),
+                                          (.topHalfPhrase, ["Window top"]), (.bottomHalfPhrase, ["Window bottom"]),
+                                          (.fullWindowPhrase, ["Window full", "Window full screen", "Window fullscreen"])])
         ]
         for batch in batches where !defaults.bool(forKey: batch.key) {
             let saved = defaults.object(forKey: defaultsKey)
@@ -871,7 +883,7 @@ enum PhraseList {
                 let phrases = [slot.savedValue(in: defaults)] + (rows[slot] ?? [])
                 return phrases + phrases.flatMap { dictionaries[slot.spellingKey(for: $0)] ?? [] }
             }.map(key))
-            if [outputVolumeShortPhraseDefaultsKey, speakerSpeakDefaultsKey, speakerSilenceDefaultsKey, hueShortDefaultsKey].contains(batch.key) {
+            if [outputVolumeShortPhraseDefaultsKey, speakerSpeakDefaultsKey, speakerSilenceDefaultsKey, hueShortDefaultsKey, windowDirectionDefaultsKey].contains(batch.key) {
                 // An existing custom script keeps its exact phrase. Unknown custom-file state
                 // defers this batch until the normal loader can establish those owners.
                 guard let customPhrases else { continue }

@@ -97,7 +97,7 @@ import Foundation
         let configured = PhraseDictionaries(savedByTrigger: [:], active: active)
         // New commands need an explicit spelling decision. Left still requires "half";
         // Full already has Fullscreen / Full screen. Avoid guesses like "left have" or "fool".
-        let exactOnlyDefaults: Set<PhraseSlot> = [.leftHalfPhrase, .fullWindowPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .backPhrase, .outputVolumePhrase]
+        let exactOnlyDefaults: Set<PhraseSlot> = [.leftHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .backPhrase, .outputVolumePhrase]
         check(stockRows[.outputVolumePhrase]?.contains("Set volume") == true
             && !PhraseSlot.outputVolumePhrase.stockSpellings(for: "Set volume").isEmpty, "The former primary retains its finite stock spellings as its own legacy row")
         for slot in PhraseSlot.allCases {

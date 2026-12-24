@@ -200,7 +200,7 @@ private final class FeedbackPlaybackGeneration: @unchecked Sendable {
         case nextTrack = "NextTrack", back = "Back", forward = "Forward"
         case codexWidthHalf = "CodexWidthHalf", codexWide = "CodexWide"
         case switchApp = "SwitchApp", openApp = "OpenApp", zoomIn = "ZoomIn", zoomOut = "ZoomOut", showVoice = "ShowVoice", showTranscription = "ShowTranscription"
-        case snapLeft = "SnapLeft", snapRight = "SnapRight", snapFull = "SnapFull"
+        case snapLeft = "SnapLeft", snapRight = "SnapRight", snapTop = "SnapTop", snapBottom = "SnapBottom", snapFull = "SnapFull"
         case showChat = "ShowChat"
         case agentFlow = "AgentFlowRecording", stopAgentFlow = "AgentFlowStopped", sendAgentFlow = "AgentFlowSend"
         case switchInput = "SwitchInput"
@@ -602,6 +602,8 @@ extension PhraseSlot {
         case .forwardPhrase: return .forward
         case .leftHalfPhrase: return .snapLeft
         case .rightHalfPhrase: return .snapRight
+        case .topHalfPhrase: return .snapTop
+        case .bottomHalfPhrase: return .snapBottom
         case .fullWindowPhrase: return .snapFull
         case .switchAppPhrase: return .switchApp
         case .openAppPhrase: return .openApp

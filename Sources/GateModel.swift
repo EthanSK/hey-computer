@@ -1299,7 +1299,7 @@ private extension SpokenCommandJournal.Phase {
         case .backPhrase: return historyDetectors.finalizationWait(.back, range: range)
         case .forwardPhrase: return historyDetectors.finalizationWait(.forward, range: range)
         case .showVoicePhrase: return showVoiceDetector.finalizationWait(over: range)
-        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return snapDetector.finalizationWait(over: range)
+        case .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase: return snapDetector.finalizationWait(over: range)
         case .showTranscriptionPhrase: return showTranscriptionDetector.finalizationWait(over: range)
         case .agentFlowPhrase: return agentFlowDetector.finalizationWait(over: range)
         case .stopAgentFlowPhrase: return stopAgentFlowDetector.finalizationWait(over: range)
@@ -2293,6 +2293,12 @@ private extension SpokenCommandJournal.Phase {
     }
     @Published var rightHalfPhrase = PhraseSlot.rightHalfPhrase.savedValue() {
         didSet { UserDefaults.standard.set(rightHalfPhrase, forKey: PhraseSlot.rightHalfPhrase.rawValue); updatePhrases() }
+    }
+    @Published var topHalfPhrase = PhraseSlot.topHalfPhrase.savedValue() {
+        didSet { UserDefaults.standard.set(topHalfPhrase, forKey: PhraseSlot.topHalfPhrase.rawValue); updatePhrases() }
+    }
+    @Published var bottomHalfPhrase = PhraseSlot.bottomHalfPhrase.savedValue() {
+        didSet { UserDefaults.standard.set(bottomHalfPhrase, forKey: PhraseSlot.bottomHalfPhrase.rawValue); updatePhrases() }
     }
     @Published var fullWindowPhrase = PhraseSlot.fullWindowPhrase.savedValue() {
         didSet { UserDefaults.standard.set(fullWindowPhrase, forKey: PhraseSlot.fullWindowPhrase.rawValue); updatePhrases() }
@@ -3446,6 +3452,8 @@ private extension SpokenCommandJournal.Phase {
         case .codexWidePhrase: return \.codexWidePhrase
         case .leftHalfPhrase: return \.leftHalfPhrase
         case .rightHalfPhrase: return \.rightHalfPhrase
+        case .topHalfPhrase: return \.topHalfPhrase
+        case .bottomHalfPhrase: return \.bottomHalfPhrase
         case .fullWindowPhrase: return \.fullWindowPhrase
         case .zoomInPhrase: return \.zoomInPhrase
         case .zoomOutPhrase: return \.zoomOutPhrase
@@ -4870,7 +4878,7 @@ private extension SpokenCommandJournal.Phase {
             guard transferSpeech(id) else { return }
             let result = await desktopCommands.snap(current, to: match.placement)
             Diagnostics.shared.record("desktop.snap", info: ["placement": match.placement.rawValue, "outcome": result.rawValue])
-            let refused = result == .blocked || result == .unavailable || result == .noWindow
+            let refused = result == .blocked || result == .unavailable || result == .noWindow || result == .invalid
             finishCommand(id, result == .ok ? .confirmed : (refused ? .failedBeforeDispatch : .unknown),
                 detail: result.message, hasDispatched: !refused)
         }
@@ -7073,7 +7081,7 @@ private extension SpokenCommandJournal.Phase {
             guard let video = VideoCommand.allCases.first(where: { $0.slot == slot }) else { return false }
             return videoPhraseDetectors.permitsRepeat(video, in: range)
         case .showVoicePhrase: return showVoiceDetector.permitsFixedRepeat(in: range)
-        case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return snapDetector.permitsFixedRepeat(in: range)
+        case .leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase: return snapDetector.permitsFixedRepeat(in: range)
         case .showTranscriptionPhrase: return showTranscriptionDetector.permitsFixedRepeat(in: range)
         case .agentFlowPhrase: return agentFlowDetector.permitsFixedRepeat(in: range)
         case .stopAgentFlowPhrase: return stopAgentFlowDetector.permitsFixedRepeat(in: range)

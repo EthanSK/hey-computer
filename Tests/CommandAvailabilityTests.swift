@@ -24,7 +24,7 @@ import Foundation
         // controlsDesktop is not a Home section classifier. — GPT-6.1 Sol
         precondition(commands[..<audio].flatMap(\.slots) == PhraseSlot.homeVoiceSlots + PhraseSlot.videoSlots + PhraseSlot.musicSlots)
         precondition(["callDotPhrase", "hangUpDotPhrase"].allSatisfy { PhraseSlot(rawValue: $0) == nil })
-        precondition(HomeCommand.containing(.rightHalfPhrase)?.slots == [.leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase])
+        precondition(HomeCommand.containing(.rightHalfPhrase)?.slots == [.leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase])
         precondition(HomeCommand.containing(.openAppPhrase) == HomeCommand.containing(.switchAppPhrase))
         precondition(HomeCommand.containing(.rewindFivePhrase) == HomeCommand.containing(.rewindVideoPhrase))
         precondition(HomeCommand.containing(.rewindTenPhrase) == HomeCommand.containing(.rewindVideoPhrase))

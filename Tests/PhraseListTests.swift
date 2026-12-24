@@ -148,7 +148,7 @@ private final class RecordingPhraseDefaults: UserDefaults {
             check(saved.dictionary(forKey:"phraseDictionaries") as? [String:[String]] == ["agentFlowPhrase":["Record dictation"],"unrelated":["Agent Flow"]], "Keep unrelated spellings")
         }
         let groups = PhraseSlot.settingsGroups(PhraseSlot.desktopSlots)
-        check(groups == [[.lightBrightnessPhrase], [.lightColourPhrase], [.outputVolumePhrase], [.switchAppPhrase, .openAppPhrase], [.switchInputPhrase], [.zoomInPhrase], [.zoomOutPhrase], [.setZoomPhrase], [.showVoicePhrase], [.backPhrase], [.forwardPhrase], [.setSpeedPhrase], [.showTranscriptionPhrase], [.codexWidthHalfPhrase, .codexWidePhrase], [.showChatPhrase], [.agentFlowPhrase], [.stopAgentFlowPhrase], [.sendAgentFlowPhrase], [.leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase]], "App switching, legacy width and window sizing each keep one panel")
+        check(groups == [[.lightBrightnessPhrase], [.lightColourPhrase], [.outputVolumePhrase], [.switchAppPhrase, .openAppPhrase], [.switchInputPhrase], [.zoomInPhrase], [.zoomOutPhrase], [.setZoomPhrase], [.showVoicePhrase], [.backPhrase], [.forwardPhrase], [.setSpeedPhrase], [.showTranscriptionPhrase], [.codexWidthHalfPhrase, .codexWidePhrase], [.showChatPhrase], [.agentFlowPhrase], [.stopAgentFlowPhrase], [.sendAgentFlowPhrase], [.leftHalfPhrase, .rightHalfPhrase, .topHalfPhrase, .bottomHalfPhrase, .fullWindowPhrase]], "App switching, legacy width and window sizing each keep one panel")
         let settingsGroups = PhraseSlot.settingsGroups(PhraseSlot.allCases)
         check(Set(settingsGroups.flatMap { $0 }) == Set(PhraseSlot.allCases)
               && settingsGroups.flatMap { $0 }.count == PhraseSlot.allCases.count,
@@ -157,6 +157,18 @@ private final class RecordingPhraseDefaults: UserDefaults {
               && settingsGroups.contains([.pauseMusicPhrase]) && settingsGroups.contains([.playMusicPhrase])
               && settingsGroups.contains([.rewindVideoPhrase, .rewindFivePhrase, .rewindTenPhrase]),
               "Speaker silence and rewind share their own panels, while Play and Pause music have separate panels")
+
+        savedDefaults.removePersistentDomain(forName: suite)
+        savedDefaults.set("Dock on left half", forKey: PhraseSlot.leftHalfPhrase.rawValue)
+        savedDefaults.set(["rightHalfPhrase": ["Side half"]], forKey: PhraseList.defaultsKey)
+        PhraseList.seedDefaults(in: savedDefaults, customPhrases: ["Window top"])
+        let updatedWindowRows = PhraseList.decode(savedDefaults.object(forKey: PhraseList.defaultsKey))
+        check(updatedWindowRows[.leftHalfPhrase] == nil && updatedWindowRows[.topHalfPhrase] == nil
+              && updatedWindowRows[.rightHalfPhrase] == ["Side half", "Window right"], "Window upgrade respects edited triggers and reserved phrases")
+        savedDefaults.set(["rightHalfPhrase": ["Side half"]], forKey: PhraseList.defaultsKey)
+        PhraseList.seedDefaults(in: savedDefaults)
+        check(PhraseList.decode(savedDefaults.object(forKey: PhraseList.defaultsKey))[.rightHalfPhrase] == ["Side half"],
+              "Removed window direction stays removed")
 
         // Chat audio split (OI-187): Mute Chat / Unmute Chat move to the combined command once,
         // before any other seed; microphone forms and unknown spellings stay. — Claude Opus 5.5
@@ -171,6 +183,9 @@ private final class RecordingPhraseDefaults: UserDefaults {
               && !spellings().keys.contains { $0.hasPrefix("mute") || $0.hasPrefix("unmute") }
               && savedDefaults.bool(forKey: PhraseList.chatAudioMigrationKey),
               "Fresh install: mic rows for the microphone, Chat rows for the combined command, no duplicate rows or saved stock lists")
+        check(fresh[.leftHalfPhrase] == ["Window left"] && fresh[.rightHalfPhrase] == ["Window right"]
+              && fresh[.topHalfPhrase] == ["Window top"] && fresh[.bottomHalfPhrase] == ["Window bottom"]
+              && fresh[.fullWindowPhrase]?.contains("Window full") == true, "Window directions share the original commands")
         let freshDomain = domain()
         check(PhraseList.seedDefaults(in: savedDefaults).isEmpty && domain() == freshDomain, "A fresh install's second launch changes nothing")
 

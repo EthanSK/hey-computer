@@ -6,18 +6,26 @@ import Security
 // belongs to the running Agentic Mouse, including its drag restoration.
 // Hey Mac never writes the window frame or sends a foreground shortcut.
 enum WindowPlacement: String, CaseIterable, Sendable {
-    case left, right, full
+    case left, right, top, bottom, full
     var slot: PhraseSlot {
         switch self {
         case .left: return .leftHalfPhrase
         case .right: return .rightHalfPhrase
+        case .top: return .topHalfPhrase
+        case .bottom: return .bottomHalfPhrase
         case .full: return .fullWindowPhrase
         }
     }
 
     static func valid(_ words: ArraySlice<String>, for placement: Self) -> Bool {
-        guard !words.isEmpty, !["left", "right"].contains(words.joined()) else { return false }
-        return placement == .full || words.contains("half")
+        guard !words.isEmpty, !["left", "right", "top", "bottom", "window"].contains(words.joined()) else { return false }
+        if placement == .full || words.contains("half") { return true }
+        // Only the complete “window <direction>” form can omit “half”.
+        // The caller has already checked the active phrase and its dictionary.
+        guard words.count == 2, words.first == "window" else { return false }
+        if words.last == placement.rawValue { return true }
+        return placement.slot.stockSpellings(for: "Window " + placement.rawValue)
+            .contains { PhraseMatcher.words($0).elementsEqual(words) }
     }
 }
 
@@ -94,7 +102,7 @@ enum AgenticMouseSnap {
         let sent: Double
     }
     enum Result: String, Sendable {
-        case ready, ok, constrained, blocked, noWindow, failed, unavailable, uncertain
+        case ready, ok, constrained, blocked, noWindow, failed, invalid, unavailable, uncertain
         var message: String {
             switch self {
             case .ready: "Agentic Mouse is ready."
@@ -104,6 +112,7 @@ enum AgenticMouseSnap {
             case .noWindow: "Open a regular window in that app first."
             case .failed: "Check that the window is visible, resizable and out of full screen."
             case .unavailable: "Open Agentic Mouse 1.3.65 or later to size windows."
+            case .invalid: "Update Agentic Mouse to use this window size."
             case .uncertain: "Couldn’t confirm the window size."
             }
         }
