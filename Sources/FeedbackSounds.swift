@@ -195,6 +195,7 @@ private final class FeedbackPlaybackGeneration: @unchecked Sendable {
         case setSpeed = "SetSpeed"
         case customScript = "CustomScript"
         case speakerOutput = "SpeakerOutput"
+        case lightBrightness = "LightBrightness", lightColour = "LightColour"
         case outputVolume = "OutputVolume", youtubeVolume = "YouTubeVolume"
         case nextTrack = "NextTrack", back = "Back", forward = "Forward"
         case codexWidthHalf = "CodexWidthHalf", codexWide = "CodexWide"
@@ -593,6 +594,8 @@ extension PhraseSlot {
         case .spotifyVolumePhrase: return .spotifyVolume
         case .setSpeedPhrase: return .setSpeed
         case .outputVolumePhrase: return .outputVolume
+        case .lightBrightnessPhrase: return .lightBrightness
+        case .lightColourPhrase: return .lightColour
         case .youtubeVolumePhrase: return .youtubeVolume
         case .nextTrackPhrase: return .nextTrack
         case .backPhrase: return .back

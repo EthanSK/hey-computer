@@ -55,6 +55,8 @@ struct CommandPulse: Equatable {
         case .pauseMusicPhrase: hue = .pink
         case .nextTrackPhrase: hue = .mint
         case .spotifyVolumePhrase: hue = .turquoise
+        case .lightBrightnessPhrase: hue = .amber
+        case .lightColourPhrase: hue = .orchid
         case .outputVolumePhrase: hue = .lavender
         case .youtubeVolumePhrase: hue = .rose
         case .switchInputPhrase: hue = .orchid

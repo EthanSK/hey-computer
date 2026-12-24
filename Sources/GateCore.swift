@@ -97,6 +97,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     // OI-187: the combined Chat commands follow the four single-channel rows. — Claude Opus 5.5
     case muteChatPhrase, unmuteChatPhrase
     case pauseVideoPhrase, playVideoPhrase, rewindVideoPhrase, rewindFivePhrase, rewindTenPhrase
+    case lightBrightnessPhrase, lightColourPhrase
     case pauseMusicPhrase, playMusicPhrase, spotifyVolumePhrase, outputVolumePhrase, youtubeVolumePhrase, nextTrackPhrase
     // OI-178/OI-186 (Chrome Zoom): absolute “Set zoom N” follows Zoom out, so Home lists it directly
     // below Zoom out (Home's Mac group follows this case order). Only its own position is new: every
@@ -104,6 +105,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     case switchAppPhrase, openAppPhrase, switchInputPhrase, zoomInPhrase, zoomOutPhrase, setZoomPhrase, showVoicePhrase, backPhrase, forwardPhrase, setSpeedPhrase, showTranscriptionPhrase, codexWidthHalfPhrase, codexWidePhrase, showChatPhrase
     case agentFlowPhrase, stopAgentFlowPhrase, sendAgentFlowPhrase
     case leftHalfPhrase, rightHalfPhrase, fullWindowPhrase
+    var isHueControl: Bool { self == .lightBrightnessPhrase || self == .lightColourPhrase }
     var isWindowSize: Bool { self == .leftHalfPhrase || self == .rightHalfPhrase || self == .fullWindowPhrase }
     var id: String { rawValue }
     var label: String {
@@ -126,6 +128,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .playMusicPhrase: return "Play music phrase"
         case .spotifyVolumePhrase: return "Spotify volume phrase"
         case .outputVolumePhrase: return "Output volume phrase"
+        case .lightBrightnessPhrase: return "Light brightness"
+        case .lightColourPhrase: return "Light colour"
         case .youtubeVolumePhrase: return "YouTube volume phrase"
         case .nextTrackPhrase: return "Next track phrase"
         case .backPhrase: return "Back phrase"
@@ -161,6 +165,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return "Say a running app’s name first, like “Safari right half” or “Safari full”. Requires Agentic Mouse."
         case .switchAppPhrase: return "Say a phrase followed by an app name."
         case .rewindVideoPhrase: return "A phrase with a duration uses that duration."
+        case .lightBrightnessPhrase: return "Say a level from 1 to 100. \(Self.volumeChangeHelp) \(historyHelp)"
+        case .lightColourPhrase: return "Say a colour like blue or warm white. Plus or minus ten moves each light a tenth of the way around the colour wheel. \(historyHelp)"
         case .spotifyVolumePhrase, .outputVolumePhrase, .youtubeVolumePhrase:
             return "Say a phrase followed by a volume from 0 to 100. \(Self.volumeChangeHelp) \(historyHelp)"
         case .setSpeedPhrase: return "Say a phrase followed by Standard, Fast or Ultrafast. \(historyHelp)"
@@ -193,6 +199,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .playMusicPhrase: return "Play music"
         case .spotifyVolumePhrase: return "Spotify volume"
         case .outputVolumePhrase: return "Volume"
+        case .lightBrightnessPhrase: return "Set light brightness"
+        case .lightColourPhrase: return "Set light colour"
         case .youtubeVolumePhrase: return "YouTube volume"
         case .nextTrackPhrase: return "Next track"
         case .backPhrase: return "Go back"
@@ -227,7 +235,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     // inline in GateModel.reserveSpeech; unchanged). — Claude Opus 5.5
     // Set zoom joins them: its own amount is a number (“Set zoom 150”), so only “N times” repeats it.
     // — Claude Opus 5.5
-    var repeatCountRequiresTimes: Bool { isRewind || [.spotifyVolumePhrase, .outputVolumePhrase, .youtubeVolumePhrase, .setZoomPhrase].contains(self) }
+    var repeatCountRequiresTimes: Bool { isHueControl || isRewind || [.spotifyVolumePhrase, .outputVolumePhrase, .youtubeVolumePhrase, .setZoomPhrase].contains(self) }
     // OI-178/OI-186 (Percentage Zoom): “Zoom in 20” means 20 percent, so only “N times” repeats
     // these commands; a bare number is the command's own percentage (ZoomPercent). — Claude Opus 5.5
     var bareNumberIsArgument: Bool { [.zoomInPhrase, .zoomOutPhrase].contains(self) }
@@ -237,7 +245,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     // Set zoom's percentage is such a value: “Set zoom” alone is unfinished, never a command.
     // — Claude Opus 5.5
     var takesSpokenArgument: Bool {
-        [.switchAppPhrase, .openAppPhrase, .showChatPhrase, .setSpeedPhrase, .setZoomPhrase,
+        isHueControl || [.switchAppPhrase, .openAppPhrase, .showChatPhrase, .setSpeedPhrase, .setZoomPhrase,
          .outputVolumePhrase, .spotifyVolumePhrase, .youtubeVolumePhrase, .rewindVideoPhrase].contains(self)
     }
     var settingsTitle: String {
@@ -251,7 +259,7 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
     }
     var controlsMusic: Bool { [.pauseMusicPhrase, .playMusicPhrase, .spotifyVolumePhrase, .nextTrackPhrase].contains(self) }
     // Desktop phrases act on Mac apps and never reach Codex Voice either.
-    var controlsDesktop: Bool { isWindowSize || [.switchAppPhrase, .openAppPhrase, .switchInputPhrase, .zoomInPhrase, .zoomOutPhrase, .setZoomPhrase, .showVoicePhrase, .outputVolumePhrase, .backPhrase, .forwardPhrase, .setSpeedPhrase, .showTranscriptionPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .showChatPhrase, .agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase].contains(self) }
+    var controlsDesktop: Bool { isHueControl || isWindowSize || [.switchAppPhrase, .openAppPhrase, .switchInputPhrase, .zoomInPhrase, .zoomOutPhrase, .setZoomPhrase, .showVoicePhrase, .outputVolumePhrase, .backPhrase, .forwardPhrase, .setSpeedPhrase, .showTranscriptionPhrase, .codexWidthHalfPhrase, .codexWidePhrase, .showChatPhrase, .agentFlowPhrase, .stopAgentFlowPhrase, .sendAgentFlowPhrase].contains(self) }
     // Ethan's later “Actually, no … above unsilence” replaces Silence-first: the pair
     // follows the microphone rows, preserving every other row's relative order. — GPT-6.1 Sol
     static let voiceSlots = allCases.filter { !$0.controlsVideo && !$0.controlsMusic && !$0.controlsDesktop }
@@ -377,6 +385,10 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
             .nextTrackPhrase: ["Next track": ["Next song", "Skip track", "Skip song"]],
             .backPhrase: ["Go back": []],
             .forwardPhrase: ["Go forward": ["Go forth"]],
+            .lightBrightnessPhrase: ["Set light brightness": ["Set the light brightness", "Set lights brightness"],
+                                     "Light brightness": ["Lights brightness"]],
+            .lightColourPhrase: ["Set light colour": ["Set light color", "Set the light colour", "Set the light color", "Set lights colour", "Set lights color"],
+                                 "Light colour": ["Light color", "Lights colour", "Lights color"]],
             .youtubeVolumePhrase: ["YouTube volume": ["YouTube volume to", "Set YouTube volume", "Set YouTube volume to", "Set the YouTube volume", "Set the YouTube volume to", "You tube volume"],
                                    "Video volume": ["Video volume to", "Set video volume", "Set video volume to", "Set the video volume", "Set the video volume to"]],
             .outputVolumePhrase: ["Set volume": ["Set volume to", "Set the volume", "Set the volume to", "Change volume", "Change volume to", "System volume", "Computer volume"]],
@@ -460,6 +472,8 @@ enum PhraseSlot: String, CaseIterable, Identifiable {
         case .pauseMusicPhrase, .playMusicPhrase: return .mediaPlayPause
         case .spotifyVolumePhrase: return .spotifyVolume
         case .outputVolumePhrase: return .outputVolume
+        case .lightBrightnessPhrase: return .lightBrightness
+        case .lightColourPhrase: return .lightColour
         case .youtubeVolumePhrase: return .youtubeVolume
         case .nextTrackPhrase: return .nextTrack
         case .backPhrase: return .back
@@ -489,7 +503,7 @@ enum CodexWidthPreset: String, CaseIterable {
 }
 
 enum PhraseAction: String, CaseIterable {
-    case wake, end, muteMicrophone, unmuteMicrophone, silenceSpeakers, unsilenceSpeakers, pauseVideo, playVideo, rewind, rewindFive, rewindTen, mediaPlayPause, spotifyVolume, outputVolume, youtubeVolume, nextTrack, back, forward, app, switchInput, zoomIn, zoomOut, showVoice, setSpeed, showTranscription, codexWidth, showChat
+    case wake, end, muteMicrophone, unmuteMicrophone, silenceSpeakers, unsilenceSpeakers, pauseVideo, playVideo, rewind, rewindFive, rewindTen, mediaPlayPause, spotifyVolume, outputVolume, youtubeVolume, lightBrightness, lightColour, nextTrack, back, forward, app, switchInput, zoomIn, zoomOut, showVoice, setSpeed, showTranscription, codexWidth, showChat
     case agentFlow, stopAgentFlow, sendAgentFlow, windowSnap
     case setZoom // OI-178/OI-186 absolute Chrome zoom (“Set zoom 150”). — Claude Opus 5.5
     case muteChat, unmuteChat // OI-187 combined microphone and speaker commands. — Claude Opus 5.5
@@ -515,6 +529,8 @@ enum PhraseAction: String, CaseIterable {
         case .mediaPlayPause: return "Music"
         case .spotifyVolume: return "Spotify volume"
         case .outputVolume: return "Output volume"
+        case .lightBrightness: return "Light brightness"
+        case .lightColour: return "Light colour"
         case .youtubeVolume: return "YouTube volume"
         case .nextTrack: return "Next track"
         case .back: return "Back"
@@ -755,6 +771,7 @@ enum PhraseList {
     static let editableShortFormsKey = "appShortFormsAreEditable"
     static let outputVolumeShortPhraseDefaultsKey = "outputVolumeShortPhrase20261207"
     private static let speakerSpeakDefaultsKey = "speakerSpeakPhrase20261219"
+    private static let hueShortDefaultsKey = "hueLightShortPhrases20261224"
     private static let speakerSilenceDefaultsKey = "speakerSilencePhrase20261222"
     static let outputVolumePrimaryDefaultsKey = "outputVolumePrimary20261208"
     // Ethan: saying the name in conversation must not start a recording.
@@ -819,6 +836,9 @@ enum PhraseList {
             ("speakerShushPhrase20261127", [(.silentPhrase, ["Shush"])]),
             ("speakerUnshushPhrase20261128", [(.unsilencePhrase, ["Unshush"])]),
             ("voiceLegacyNames20261128", [(.silentPhrase, ["Silent Chat"]), (.unsilencePhrase, ["Unsilence Chat"])]),
+            // Ethan’s “light brightness plus or minus a value” and “light colour”.
+            (hueShortDefaultsKey, [(.lightBrightnessPhrase, ["Light brightness"]),
+                                   (.lightColourPhrase, ["Light colour"])]),
             // An editable alias of the existing video-volume action; deletion stays effective. — Claude Opus 5.5
             ("videoVolumePhrase20261129", [(.youtubeVolumePhrase, ["Video volume"])]),
             // Ethan's “volume ten” / “volume plus ten” / “volume minus ten” reuse the
@@ -851,7 +871,7 @@ enum PhraseList {
                 let phrases = [slot.savedValue(in: defaults)] + (rows[slot] ?? [])
                 return phrases + phrases.flatMap { dictionaries[slot.spellingKey(for: $0)] ?? [] }
             }.map(key))
-            if [outputVolumeShortPhraseDefaultsKey, speakerSpeakDefaultsKey, speakerSilenceDefaultsKey].contains(batch.key) {
+            if [outputVolumeShortPhraseDefaultsKey, speakerSpeakDefaultsKey, speakerSilenceDefaultsKey, hueShortDefaultsKey].contains(batch.key) {
                 // An existing custom script keeps its exact phrase. Unknown custom-file state
                 // defers this batch until the normal loader can establish those owners.
                 guard let customPhrases else { continue }
@@ -1623,7 +1643,7 @@ struct PhrasePattern: Equatable {
         // recognizer update (Ethan's Start then Show live transcription). Only
         // prefixes with an unfinished argument stay excluded. — GPT-6.1 Sol
         // Set zoom waits for its percentage like the other value prefixes. — Claude Opus 5.5
-        return ![PhraseSlot.switchAppPhrase, .openAppPhrase, .showChatPhrase,
+        return !slot.isHueControl && ![PhraseSlot.switchAppPhrase, .openAppPhrase, .showChatPhrase,
                  .spotifyVolumePhrase, .outputVolumePhrase, .youtubeVolumePhrase,
                  .setSpeedPhrase, .setZoomPhrase].contains(slot)
     }
@@ -1646,8 +1666,8 @@ struct PhrasePattern: Equatable {
     // The newly introduced absolute Zoom prefix must preserve existing saved scripts, just as
     // the shorter Volume prefix does. Existing Zoom in/out owners retain their precedence.
     // Found and fixed by GPT-6.1 Sol.
-    func reservingCustomZoomPhrases(_ phrases: [String]) -> Self {
-        guard slot == .setZoomPhrase else { return self }
+    func reservingCustomValuePhrases(_ phrases: [String]) -> Self {
+        guard slot == .setZoomPhrase || slot?.isHueControl == true else { return self }
         return reservingCustomArguments(phrases, allowEmbeddedPrefix: true) { _, _ in true }
     }
     private func reservingCustomArguments(_ phrases: [String], allowEmbeddedPrefix: Bool = false, accepts: ([String], (start: Int, end: Int)) -> Bool) -> Self {

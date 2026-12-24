@@ -360,6 +360,21 @@ import Foundation
             }
             return .init(result == .volume(percent) ? .confirmed : (result == .unconfirmed ? .unknown : .unavailable), message: YouTubeVolumeReply.summary(result))
         }
+        add("hue.targets") { [model] request in
+            let result = await model.hueLights.inspect(expires: request.expires)
+            return .init(result.confirmed ? .confirmed : .unavailable, ["lights": result.count], message: result.message)
+        }
+        add("hue.adjust", "action", ["control": .oneOf(["brightness", "colour"]), "value": .text]) { [model] request in
+            let slot: PhraseSlot = request.string("control") == "brightness" ? .lightBrightnessPhrase : .lightColourPhrase
+            guard let change = HueChange.fromReceipt(request.string("value"), slot: slot) else {
+                throw HControlFailure.invalid("Use a level, a colour name, relative:10, relative:-10, undo or redo.")
+            }
+            guard model.commandAvailability.isEnabled(slot) else { return .init(.unavailable, message: "Command is off.") }
+            try request.checkExpiry()
+            let result = await model.hueLights.apply(change, slot: slot, expires: request.expires)
+            return .init(result.confirmed ? .confirmed : (result.attempted ? .unknown : .unavailable),
+                         ["lights": result.count], message: result.message)
+        }
         add("video.refresh", "action") { [model] _ in model.refreshVideoBridge(); return .init(.accepted) }
         add("video.playback", "read") { [model] _ in
             let playing = await withCheckedContinuation { continuation in

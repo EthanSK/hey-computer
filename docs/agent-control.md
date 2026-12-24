@@ -73,6 +73,8 @@ What a compliant client receives is fixed: the instructions string in the handsh
 
 ## Actions and settings
 
+- For Philips Hue brightness and colour, see the [agent guide](../Resources/AgentGuide.md). `hue.targets` reads the local bridge without changing a lamp. `hue.adjust` shares the voice command’s light selection, verification and undo history. The separate Lights Action switches control ongoing effects.
+
 - `desktop.snapStatus` checks Agentic Mouse without performing a resize. `desktop.snap` accepts `bundleId` and `placement` (`left`, `right` or `full`). It requires one running match and delegates placement to Agentic Mouse 1.3.65 or later. No app launch or frontmost fallback. An unconfirmed result must never be automatically replayed.
 
 - `voice.identity` returns an exact call token when the active native call can be identified. The audio, End and current-call Ultrafast operations require that token. Explicit microphone and speaker actions send the configured shortcut once. Their receipts report submission, with audio state unverified.

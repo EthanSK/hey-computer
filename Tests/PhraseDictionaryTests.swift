@@ -5,6 +5,33 @@ import Foundation
     static func main() throws {
         var checks = 0
         func check(_ condition: Bool, _ message: String) { precondition(condition, message); checks += 1 }
+        do {
+            let suite = "hue-voice-defaults-" + UUID().uuidString
+            let store = UserDefaults(suiteName: suite)!
+            defer { store.removePersistentDomain(forName: suite) }
+            func aliases() -> [PhraseSlot: [String]] { PhraseList.decode(store.object(forKey: PhraseList.defaultsKey)) }
+            PhraseList.seedDefaults(in: store, customPhrases: nil)
+            check(aliases()[.lightBrightnessPhrase] == nil, "Wait for existing scripts before adding short forms")
+            PhraseList.seedDefaults(in: store, customPhrases: ["Light colour"])
+            check(aliases()[.lightBrightnessPhrase] == ["Light brightness"] && aliases()[.lightColourPhrase] == nil,
+                  "The brightness alias upgrades once, leaving an existing custom colour row alone")
+            var edited = aliases()
+            edited[.lightBrightnessPhrase] = []
+            store.set(edited.reduce(into: [String:[String]]()) { $0[$1.key.rawValue] = $1.value }, forKey: PhraseList.defaultsKey)
+            PhraseList.seedDefaults(in: store)
+            let saved = store.dictionary(forKey: PhraseList.defaultsKey) as? [String: [String]]
+            check(saved?[PhraseSlot.lightBrightnessPhrase.rawValue] == [] && aliases()[.lightBrightnessPhrase] == nil,
+                  "Deleted short form stays deleted in storage and recognition")
+            let slot = PhraseSlot.lightColourPhrase
+            let config = PhraseConfiguration(rows: [slot: [slot.defaultText]])
+            let explicit = PhraseDictionaries(savedByTrigger: [slot.rawValue: ["Set lamp shade"]], active: config)
+            let pattern = PhrasePattern(slot: slot, text: slot.defaultText, similar: true, dictionaries: explicit)
+            check(pattern.kind(for: "Set lamp shade") != nil && pattern.kind(for: "Set light color") == nil,
+                  "Keep the user’s explicit spelling set")
+            let reserved = pattern.reservingCustomValuePhrases(["Set light colour blue sky"])
+            check(reserved.awaitsCustomArgumentContinuation(["set", "light", "colour", "blue"]),
+                  "A longer custom command owns its unfinished prefix")
+        }
         // Exact long/spelled commands outrank a shorter dictionary prefix even
         // when the exact word span later fails its acoustic timing check. — GPT-6.1 Sol
         let full = PhraseConfiguration(rows: [.unsilencePhrase: ["Unsilence Voice", "Unsilence Chat", "Unmute speaker", "Unmute speakers"],

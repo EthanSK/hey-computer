@@ -244,7 +244,7 @@ python3 scripts/test-fetch-speech-models.py
 # Only the isolated, no-network control path. No pairing, microphone or lighting effects.
 if command -v node >/dev/null && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then
   node Resources/MicLight/controller.mjs --check
-  node --test Tests/MicLightTransport.mjs
+  node --test Tests/MicLightTransport.mjs Tests/HueLights.mjs
 elif [[ -n "${GITHUB_ACTIONS:-}" ]]; then
   echo "Mic Light offline checks need Node.js 18 or later" >&2
   exit 1

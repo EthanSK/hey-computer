@@ -249,22 +249,35 @@ struct MicLightHelper {
         return task
     }
 
-    private func request(_ mode: String, extra: [String: String] = [:]) async throws -> Data {
+    // The paired controller owns credentials. Only the requested light change
+    // and the bounded in-memory undo snapshot follow them over the local pipe.
+    func adjustLights(_ payload: Data, permission: SpokenDispatchPermission?) async throws -> Data {
+        try await request("--hchat-lights", payload: payload, permission: permission)
+    }
+
+    private func request(_ mode: String, extra: [String: String] = [:], payload: Data? = nil,
+                         permission: SpokenDispatchPermission? = nil) async throws -> Data {
         try await Task.detached(priority: .utility) {
             let child = process(mode, extra: extra)
             let output = Pipe()
             child.standardOutput = output
             let secret = usesBundledController && mode != "--hchat-pair" ? try credentials() : nil
             let input = Pipe()
-            if secret != nil { child.standardInput = input }
+            if secret != nil || payload != nil { child.standardInput = input }
             try child.run()
-            if let secret {
-                defer { try? input.fileHandleForWriting.close() }
-                try input.fileHandleForWriting.write(contentsOf: secret)
-            }
             let timeout = DispatchWorkItem { if child.isRunning { child.terminate() } }
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 32, execute: timeout)
             defer { timeout.cancel() }
+            if secret != nil || payload != nil {
+                defer { try? input.fileHandleForWriting.close() }
+                if let secret { try input.fileHandleForWriting.write(contentsOf: secret) }
+                if let payload {
+                    // Sending the one-shot command to the local controller is
+                    // the dispatch boundary. A late or cancelled step sends no payload.
+                    try permission?.claimDispatch()
+                    try input.fileHandleForWriting.write(contentsOf: payload)
+                }
+            }
             let data = try output.fileHandleForReading.readToEnd() ?? Data()
             child.waitUntilExit()
             guard child.terminationStatus == 0, data.count < 65536 else { throw Failure.unavailable }

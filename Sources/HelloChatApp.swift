@@ -142,7 +142,7 @@ import Darwin
             // percentage (ZoomRequest.receiptTarget), so either form is valid there. — Claude Opus 5.5
             let optionalValue = [PhraseSlot.zoomInPhrase.rawValue, PhraseSlot.zoomOutPhrase.rawValue].contains(action)
             guard supported.contains(action), supplied.count <= 160,
-                  optionalValue || (action == "app" || action == "speakerOutput" || [PhraseSlot.spotifyVolumePhrase.rawValue, PhraseSlot.outputVolumePhrase.rawValue, PhraseSlot.youtubeVolumePhrase.rawValue, PhraseSlot.setSpeedPhrase.rawValue, PhraseSlot.setZoomPhrase.rawValue].contains(action)) == !supplied.isEmpty else { print("invalid"); exit(2) }
+                  optionalValue || (action == "app" || action == "speakerOutput" || [PhraseSlot.spotifyVolumePhrase.rawValue, PhraseSlot.outputVolumePhrase.rawValue, PhraseSlot.youtubeVolumePhrase.rawValue, PhraseSlot.setSpeedPhrase.rawValue, PhraseSlot.setZoomPhrase.rawValue, PhraseSlot.lightBrightnessPhrase.rawValue, PhraseSlot.lightColourPhrase.rawValue].contains(action)) == !supplied.isEmpty else { print("invalid"); exit(2) }
             let target: String
             switch action {
             case "app": target = AppNameSpellings(saved: UserDefaults.standard.object(forKey: AppNameSpellings.defaultsKey)).commandTarget(supplied)
@@ -161,6 +161,9 @@ import Darwin
                 // Preserve the old absolute receipt normalization (for example 010 → 10).
                 else if let volume = Int(supplied), (0...100).contains(volume) { target = String(volume) }
                 else { print("invalid"); exit(2) }
+            case PhraseSlot.lightBrightnessPhrase.rawValue, PhraseSlot.lightColourPhrase.rawValue:
+                guard let slot = PhraseSlot(rawValue: action), HueChange.fromReceipt(supplied, slot: slot) != nil else { print("invalid"); exit(2) }
+                target = supplied
             case PhraseSlot.youtubeVolumePhrase.rawValue:
                 // Same receipt rules as Output volume, including relative:±N. — Claude Opus 5.5
                 guard let value = VolumeAdjustment.receipt(supplied) else { print("invalid"); exit(2) }
@@ -1736,6 +1739,8 @@ private extension PhraseSlot {
         case .backPhrase: return "Say “Go back” to send the standard Back mouse button, like Agentic Mouse. The active app decides how to handle it."
         case .forwardPhrase: return "Say “Go forward” or “Go forth” to send the standard Forward mouse button, like Agentic Mouse. The active app decides how to handle it."
         case .youtubeVolumePhrase: return "Sets the chosen YouTube player’s volume from 0 to 100 through Agent Flow. \(PhraseSlot.volumeChangeHelp) \(PhraseSlot.youtubeVolumePhrase.historyHelp) Playing, paused and mute states stay the same. Requires the updated bridge and extension."
+        case .lightBrightnessPhrase, .lightColourPhrase:
+            return (example ?? "") + " Only lights that are on and available change. Pause lighting effects first."
         case .outputVolumePhrase: return "Sets the current Mac output volume from 0 to 100. \(PhraseSlot.volumeChangeHelp) \(PhraseSlot.outputVolumePhrase.historyHelp) Microphone, alerts, playback and output selection aren’t changed. Outputs without software volume keep their own volume control."
         case .spotifyVolumePhrase: return "Sets Spotify’s volume from 0 to 100. \(PhraseSlot.volumeChangeHelp) \(PhraseSlot.spotifyVolumePhrase.historyHelp) During Voice, Normal restores the saved pre-chat volume; Lower or Lowered uses your maximum volume during Voice. Spotify must already be running. System volume and playback aren’t changed."
         }
@@ -1785,6 +1790,8 @@ private struct RepeatCountToggle: View {
         case PhraseSlot.spotifyVolumePhrase.rawValue, PhraseSlot.outputVolumePhrase.rawValue, PhraseSlot.youtubeVolumePhrase.rawValue:
             return first + " Always include “times”, since a number alone is the volume."
         // OI-178/OI-186: a number after Set zoom is its zoom amount (repeatCountRequiresTimes). — Claude Opus 5.5
+        case PhraseSlot.lightBrightnessPhrase.rawValue, PhraseSlot.lightColourPhrase.rawValue:
+            return first + " Always include “times” after the repeat count."
         case PhraseSlot.setZoomPhrase.rawValue:
             return first + " Always include “times”, since a number alone is the zoom."
         case PhraseSlot.playMusicPhrase.rawValue:
@@ -2182,7 +2189,7 @@ struct CommandPhrasesView: View {
                     Text("On: searches the current Codex sidebar’s pinned chats. Off: includes other local Codex chats. Similar names need a clear best match. This opens the chat without starting Voice.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                if let slot = slots.first(where: { $0 == .switchAppPhrase || $0 == .spotifyVolumePhrase || $0 == .outputVolumePhrase || $0 == .youtubeVolumePhrase || $0 == .setSpeedPhrase || $0 == .setZoomPhrase }), let example = slot.example {
+                if let slot = slots.first(where: { $0 == .switchAppPhrase || $0 == .spotifyVolumePhrase || $0 == .outputVolumePhrase || $0 == .youtubeVolumePhrase || $0 == .setSpeedPhrase || $0 == .setZoomPhrase || $0.isHueControl }), let example = slot.example {
                     Text(example).font(.caption).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 16) {
@@ -2272,6 +2279,8 @@ struct CommandPhrasesView: View {
         if slot == .switchAppPhrase { return main + " Chrome" }
         if slot == .spotifyVolumePhrase || slot == .outputVolumePhrase || slot == .youtubeVolumePhrase { return main + " forty percent" }
         if slot == .setSpeedPhrase { return main + " Ultrafast" }
+        if slot == .lightBrightnessPhrase { return main + " plus ten" }
+        if slot == .lightColourPhrase { return main + " blue" }
         if slot == .setZoomPhrase { return main + " 150" } // OI-178/OI-186 — Claude Opus 5.5
         return main
     }

@@ -284,6 +284,8 @@ private extension PhraseSlot {
             let directions = VolumeCommandGrammar.raiseWords.union(VolumeCommandGrammar.lowerWords).sorted().joined(separator: "/")
             return "\(level.lowerBound)…\(level.upperBound)% or \(directions) (+/-/−) \(delta.lowerBound)…+\(delta.upperBound) percentage points, or undo/redo" + (self == .youtubeVolumePhrase ? " with compatible bridge" : "")
         case .setSpeedPhrase: return CodexSpeed.allCases.map(\.rawValue).joined(separator: "/") + " (also ultra fast), or undo/redo"
+        case .lightBrightnessPhrase: return "1…100% or plus/minus 1…100 percentage points, or undo/redo"
+        case .lightColourPhrase: return HueColour.allCases.map(\.rawValue).joined(separator: "/") + " or plus/minus 1…100% of a turn, or undo/redo"
         case .setZoomPhrase: return "25…500% or undo/redo (Chrome tab)"
         case .leftHalfPhrase, .rightHalfPhrase, .fullWindowPhrase: return "running app name BEFORE the phrase (Agentic Mouse)"
         case .switchAppPhrase, .openAppPhrase: return "app name, up to \(AppCommandDetector.maximumNameWords) words"
@@ -318,6 +320,7 @@ private extension PhraseSlot {
         case .nextTrackPhrase: return ["music.nextTrack"]
         case .pauseVideoPhrase, .playVideoPhrase, .rewindFivePhrase, .rewindTenPhrase, .rewindVideoPhrase: return ["video.control"]
         case .spotifyVolumePhrase: return ["spotify.volume"]
+        case .lightBrightnessPhrase, .lightColourPhrase: return ["hue.adjust"]
         case .outputVolumePhrase: return ["output.volume"]
         case .youtubeVolumePhrase: return ["video.volume"]
         default: return []

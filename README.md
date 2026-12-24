@@ -240,7 +240,7 @@ To remove a built-in command, use **⋯** beside its group and select the comman
 
 Click **+** beside a heading to [add a custom command](#custom-commands) there. Use the gear to move it later. The last group, **Custom commands**, holds commands you haven’t assigned to another group. Each gear opens a separate dialog. Scroll inside it for more options.
 
-Use a command’s gear to edit its phrases. The coloured dot sets the flash you see in Hey Mac. The light commands share one dot under **Lights Action**.
+Use a command’s gear to edit its phrases. The coloured dot sets the flash you see in Hey Mac. The lighting effects share one dot under **Lights Action**.
 
 **Command flash** in **Home → Commands → Lights Action** lets the Lights Action app briefly show the same colour on eligible lights that are already on. It only flashes for **Sent** or **Confirmed**. A sent command can still have an unverified effect. It starts off. Open a compatible version of Lights Action on this Mac and turn on Command flash. You can leave the microphone and music switches off. Hey Mac sends the colour, a request ID and a timestamp locally, without sending words or audio. Check **Last command** for the result.
 
@@ -260,6 +260,16 @@ In **More Settings**, choose how long to wait before resuming. The default is 50
 **View audio graph** shows ten seconds of microphone levels. The blue line shows what remains after filtering. The percentage estimates the drop in level over the last second. Shading marks detected speech. A pause mark appears when the browser confirms a microphone pause.
 
 Hey Mac doesn’t identify the speaker. Other nearby voices can count. Very short words can be missed. A changing echo or audio outside the comparison window can still cause unwanted pauses.
+
+### Philips Hue
+
+In **Home → Commands → Philips Hue**, adjust the available lights that are already on. Use the [Hue Bridge setup in Lights Action settings](#lights-action) in Hey Mac, or keep your existing compatible Hue controller. Pause lighting effects first.
+
+- **Light brightness plus ten** raises each light by ten percentage points. **Light brightness minus five** lowers each by five. **Set light brightness to forty** sets them all to 40%. The range is 1 to 100.
+- **Light colour blue** or **Set light colour to warm white** changes the colour of compatible bulbs. **Light colour plus ten** moves each a tenth of a turn around the colour wheel. **Light colour minus ten** goes the other way.
+- **Light brightness undo** and **Light colour redo** step through separate histories while Hey Mac is open. A manual change or different set of lights prevents an older change from being applied.
+
+These commands leave power, protected rooms and lighting scenes alone. They flash the artwork in Hey Mac without sending a separate command flash to your lights.
 
 ### Lights Action
 

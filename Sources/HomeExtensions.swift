@@ -3,7 +3,7 @@ import SwiftUI
 // Home and the group switch share the same list of commands. A group remembers
 // only which switches it turned off; enabled commands still have a single owner.
 enum HomeIntegration: String, CaseIterable, Identifiable {
-    case codex, modelBar, video, agentFlow, spotify, audio
+    case codex, modelBar, video, agentFlow, spotify, audio, hue
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -12,6 +12,7 @@ enum HomeIntegration: String, CaseIterable, Identifiable {
         case .codex: "Codex Voice"
         case .modelBar: "Codex Model Bar"
         case .spotify: "Spotify"
+        case .hue: "Philips Hue"
         case .audio: "Speaker destinations"
         }
     }
@@ -22,6 +23,7 @@ enum HomeIntegration: String, CaseIterable, Identifiable {
         case .codex: "phone"
         case .modelBar: "speedometer"
         case .spotify: "music.note"
+        case .hue: "lightbulb"
         case .audio: "hifispeaker"
         }
     }
@@ -32,6 +34,7 @@ enum HomeIntegration: String, CaseIterable, Identifiable {
         case .codex: "Calls require the Codex app with Voice available."
         case .modelBar: "Changing a Voice chat’s settings requires Codex and Codex Model Bar with Accessibility access."
         case .spotify: "Volume control requires the Spotify app and permission to control it. For playback, see Music."
+        case .hue: "Adjust lights that are already on. Requires Node.js and a Hue Bridge connected in Lights Action settings in Hey Mac."
         case .audio: "Choose a connected Mac output. A relay route also needs its own helper app."
         }
     }
@@ -45,6 +48,7 @@ enum HomeIntegration: String, CaseIterable, Identifiable {
         case .codex: slots = PhraseSlot.homeVoiceSlots + [.showChatPhrase]
         case .modelBar: slots = [.setSpeedPhrase]
         case .spotify: slots = [.spotifyVolumePhrase]
+        case .hue: slots = PhraseSlot.allCases.filter(\.isHueControl)
         case .audio: return [.speakerOutput]
         }
         return HomeCommand.all.filter { $0.slots.contains(where: slots.contains) }

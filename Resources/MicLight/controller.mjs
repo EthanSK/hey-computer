@@ -1,5 +1,5 @@
 // The signed app provides one credential over an inherited pipe. The only
-// further input the effect accepts is an individual microphone level in dB.
+// further input is a light adjustment or, in meter mode, mic levels in dB.
 import assert from 'node:assert/strict';
 import {readSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -23,7 +23,7 @@ if(mode==='--hchat-pair'){
   const link=await pair(process.env.MIC_LIGHT_BRIDGE);
   process.stdout.write(JSON.stringify(link));
 }else{
-  assert(['--check','--hchat-meter','--hchat-stop','--hchat-rooms'].includes(mode));
+  assert(['--check','--hchat-lights','--hchat-meter','--hchat-stop','--hchat-rooms'].includes(mode));
   if(mode==='--check'){
     for(const host of ['192.168.0.2','10.0.0.34','172.31.10.2','hue-bridge.local'])assert(local(host));
     for(const host of ['localhost','127.0.0.1','172.32.0.1','https://192.168.1.1','room.local.net','::1'])assert(!local(host));

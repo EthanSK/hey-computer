@@ -488,6 +488,121 @@ import XCTest
         _ = await model.commandFixtureTeardown()
     }
 
+    func testHueValueCommandsThroughSpeech() async throws {
+        let model = try model(Effects(), timing: true)
+        var runs: [String] = []
+        XCTAssertTrue(model.recordCommandFixtureDispatch { action, target, _ in
+            runs.append(action + "=" + target)
+        })
+        _ = try XCTUnwrap(model.armCommandFixtureIsolation())
+        model.soundEffects = false
+        model.commandFixtureRunningModel(.nemotron560)
+        let brightness = PhraseSlot.lightBrightnessPhrase.rawValue
+        let colour = PhraseSlot.lightColourPhrase.rawValue
+        func check(_ speech: String, _ expected: [String]) async throws {
+            runs.removeAll()
+            let words: [SpeechOccurrenceTimings.Span] = PhraseMatcher.words(speech).enumerated().map { i, word in
+                (word, 1 + Double(i) * 0.15, 1.12 + Double(i) * 0.15)
+            }
+            let now = Diagnostics.now
+            for i in 2...words.count {
+                let partial = Array(words.prefix(i)), last = try XCTUnwrap(partial.last).end
+                XCTAssertTrue(model.commandFixtureFrame(partial.map(\.word).joined(separator: " "), reset: i == 2,
+                    timings: partial, capturedAt: now, inputAudioTime: last, liveDeadline: now + 3,
+                    nativeCustomGrouping: true, audioTime: last))
+                XCTAssertTrue(runs.isEmpty, speech)
+            }
+            let end = try XCTUnwrap(words.last).end + 0.4
+            for _ in 0..<2 {
+                XCTAssertTrue(model.commandFixtureFrame(speech, timings: words, finalized: true, capturedAt: now,
+                    inputAudioTime: end, liveDeadline: now + 3, nativeCustomGrouping: true, audioTime: end))
+                await model.commandFixtureEndingTask?.value
+            }
+            if expected.count > 1 {
+                for _ in 0..<40 where runs.count < expected.count { try await Task.sleep(nanoseconds: 25_000_000) }
+            }
+            XCTAssertEqual(runs, expected, speech)
+        }
+        try await check("light brightness plus ten", [brightness + "=relative:10"])
+        try await check("set light brightness minus fifteen", [brightness + "=relative:-15"])
+        try await check("lights brightness down by five", [brightness + "=relative:-5"])
+        try await check("set light brightness to forty percent", [brightness + "=40"])
+        try await check("light colour blue", [colour + "=blue"])
+        try await check("set the light color blue", [colour + "=blue"])
+        try await check("set lights brightness plus five", [brightness + "=relative:5"])
+        try await check("light brightness +10", [brightness + "=relative:10"])
+        try await check("light brightness -5", [brightness + "=relative:-5"])
+        try await check("set light color to warm white", [colour + "=warm white"])
+        try await check("light colour minus ten", [colour + "=relative:-10"])
+        try await check("light colour plus twenty", [colour + "=relative:20"])
+        try await check("light brightness undo", [brightness + "=undo"])
+        try await check("light colour redo", [colour + "=redo"])
+        try await check("light brightness plus ten two times", [brightness + "=relative:10", brightness + "=relative:10"])
+        try await check("set light colour green two times", [colour + "=green", colour + "=green"])
+        for phrase in ["light brightness", "light brightness minus", "light brightness minus plus ten",
+                       "light brightness one hundred and twenty", "screen brightness plus ten",
+                       "light color tomorrow", "light colour warm", "light colour red carpet",
+                       "light brightness ten minutes", "light colour twenty", "light brightness zero"] {
+            try await check(phrase, [])
+        }
+        model.similarPhrases = false
+        try await check("set light color orange", [])
+        try await check("set light colour orange", [colour + "=orange"])
+        model.similarPhrases = true
+        let builtIn = try XCTUnwrap(HomeIntegration.hue.section.builtIns.first { $0.id == brightness })
+        model.setBuiltIn(builtIn, enabled: false)
+        try await check("light brightness plus ten", [])
+        model.setBuiltIn(builtIn, enabled: true)
+        try await check("light brightness plus ten", [brightness + "=relative:10"])
+    }
+
+    func testHueChangesOnlyRecordVerifiedValues() async throws {
+        let lamp = UUID()
+        var level = 90.0
+        var refused = false
+        var writes = 0
+        let lights = HueLights { request, permission in
+            try permission?.claimDispatch()
+            let before = HueLights.Sample(id: lamp, level: level, xy: nil, mirek: nil)
+            if refused { return .init(status: "unknown", count: 0, before: nil, after: nil) }
+            if let expected = request.expected, expected != [before] {
+                return .init(status: "changed", count: 0, before: nil, after: nil)
+            }
+            level = request.target?.first?.level ?? min(100, level + Double(request.delta ?? 0))
+            writes += 1
+            return .init(status: "ok", count: 1, before: [before],
+                         after: [.init(id: lamp, level: level, xy: nil, mirek: nil)])
+        }
+        func apply(_ change: HueChange, _ confirmed: Bool = true, slot: PhraseSlot = .lightBrightnessPhrase) async {
+            let result = await lights.apply(change, slot: slot, expires: Date().timeIntervalSince1970 + 15)
+            XCTAssertEqual(result.confirmed, confirmed)
+        }
+        let stale = SpokenDispatchPermission(expires: 1, clock: { 2 })
+        let cancelled = await lights.apply(.level(.relative(20)), slot: .lightBrightnessPhrase,
+                                           expires: Date().timeIntervalSince1970 + 8, permission: stale)
+        XCTAssertFalse(cancelled.attempted)
+        XCTAssertEqual(writes, 0)
+        await apply(.level(.relative(20)))
+        XCTAssertEqual(level,100)
+        await apply(.level(.relative(-30)))
+        await apply(.history(.undo), false, slot: .lightColourPhrase)
+        await apply(.history(.undo))
+        XCTAssertEqual(level,100)
+        await apply(.history(.undo))
+        XCTAssertEqual(level,90)
+        refused = true
+        await apply(.history(.redo), false)
+        refused = false
+        await apply(.history(.redo))
+        XCTAssertEqual(level,100)
+        await apply(.level(.relative(-20)))
+        await apply(.history(.redo),false)
+        level = 51
+        await apply(.history(.undo),false)
+        XCTAssertEqual(level,51)
+        XCTAssertEqual(writes,6)
+    }
+
     func testLightsActionMusicStockSpellingsRespectOwnerAndTiming() async throws {
         let model = try model(Effects(), timing: true)
         var runs: [String] = []

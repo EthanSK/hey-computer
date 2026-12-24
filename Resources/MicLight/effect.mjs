@@ -22,9 +22,16 @@ const roomID=app?(process.env.MIC_LIGHT_ROOM??''):'';
 const continuous = app || mode==='--live' && seconds==='--until-stopped';
 const duration = continuous ? Infinity : Number(seconds)*1000;
 const readJSON = path => JSON.parse(readFileSync(path,'utf8'));
-const config = ['--live','--inspect','--hchat-rooms','--hchat-meter','--hchat-stop'].includes(mode) ?
+const config = ['--live','--inspect','--hchat-lights','--hchat-rooms','--hchat-meter','--hchat-stop'].includes(mode) ?
   await readConfig() : null;
 const hue = (resource,body) => api(config,resource,body);
+
+if(mode==='--hchat-lights'){
+  const {adjustLights,readLightCommand}=await import('./lights.mjs');
+  const result=await adjustLights(await readLightCommand(),{hue,policy,root});
+  process.stdout.write(JSON.stringify(result));
+  return;
+}
 
 const brightness = lamp=>lamp.dimming?.brightness;
 const xy = lamp=>lamp.color?.xy;

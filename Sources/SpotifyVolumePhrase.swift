@@ -298,6 +298,17 @@ struct SpokenValuePhrase<Value: Equatable> {
             seen[command.range] = kept.count
             kept.append(command)
         }
+        // “Set light brightness” contains its shorter “Light brightness”
+        // alias. The timer has to settle the same span the detector admits.
+        // Keep unrelated commands and other owners in the conflict check.
+        if prefixes.first?.origin.registeredSlot?.isHueControl == true, kept.count > 1 {
+            return kept.filter { candidate in
+                !kept.contains { other in
+                    other.owner == candidate.owner && other.range.upperBound == candidate.range.upperBound
+                        && other.range.lowerBound < candidate.range.lowerBound
+                }
+            }
+        }
         return kept
     }
     // Reuse this command's actual argument parser when deriving shared boundaries;
@@ -484,11 +495,93 @@ private let zoomWordExpression = try! NSRegularExpression(pattern: "[\\p{L}\\p{N
 // and in both the cached and uncached highlight, instead of a second sequence without arguments. A
 // highlighted span is still only “heard”; admission, its receipt and the effect stay separate.
 // Owning tests: Tests/ValueOwnershipTests.swift F6/G4. — Claude Opus 5.5
+// “Light brightness plus ten” and “light colour minus ten” both take
+// signed amounts. Only colour also accepts a named shade. Keep the amount,
+// ownership and transcript boundaries on the same path as spoken volume.
+enum HueColour: String, CaseIterable {
+    case red, orange, amber, yellow, lime, green, mint, turquoise, teal, cyan, blue, indigo, violet, purple, pink, magenta, white
+    case warm = "warm white", cool = "cool white"
+
+    var xy: [Double] {
+        switch self {
+        case .red: [0.69, 0.30]
+        case .orange: [0.58, 0.40]
+        case .amber: [0.53, 0.44]
+        case .yellow: [0.44, 0.52]
+        case .lime: [0.36, 0.58]
+        case .green: [0.18, 0.70]
+        case .mint: [0.24, 0.42]
+        case .turquoise: [0.17, 0.39]
+        case .teal: [0.19, 0.34]
+        case .cyan: [0.16, 0.30]
+        case .blue: [0.155, 0.065]
+        case .indigo: [0.19, 0.08]
+        case .violet: [0.25, 0.12]
+        case .purple: [0.30, 0.14]
+        case .pink: [0.42, 0.235]
+        case .magenta: [0.38, 0.17]
+        case .white: [0.3127, 0.329]
+        case .warm: [0.459, 0.410]
+        case .cool: [0.30, 0.31]
+        }
+    }
+}
+
+enum HueChange: Equatable {
+    case level(VolumeAdjustment), shade(HueColour), rotate(Int), history(AdjustmentStep)
+    var receipt: String {
+        switch self {
+        case .level(let value): value.receiptTarget
+        case .shade(let shade): shade.rawValue
+        case .rotate(let delta): VolumeAdjustment.relative(delta).receiptTarget
+        case .history(let step): step.rawValue
+        }
+    }
+    static func fromReceipt(_ value: String, slot: PhraseSlot) -> Self? {
+        guard slot.isHueControl else { return nil }
+        if let direction = AdjustmentStep(rawValue: value) { return .history(direction) }
+        if slot == .lightColourPhrase, let name = HueColour(rawValue: value) { return .shade(name) }
+        guard let amount = VolumeAdjustment.receipt(value), amount.amount != 0 else { return nil }
+        if slot == .lightBrightnessPhrase { return .level(amount) }
+        return amount.isRelative ? .rotate(amount.amount) : nil
+    }
+}
+
+typealias HuePhrase = SpokenValuePhrase<HueChange>
+extension SpokenValuePhrase where Value == HueChange {
+    init(hue slot: PhraseSlot) {
+        precondition(slot.isHueControl)
+        self.init(parse: { text, words, start, prefix in
+            guard words.indices.contains(start) else { return nil }
+            if let step = AdjustmentStep(rawValue: words[start]),
+               VolumeCommandGrammar.unsignedWord(text, words, at: start, prefixStart: prefix) {
+                return (.history(step), start + 1, start, nil)
+            }
+            if slot == .lightColourPhrase {
+                let first = start + (words[start] == "to" ? 1 : 0)
+                if words.indices.contains(first) {
+                    let end = first + (["warm", "cool"].contains(words[first]) ? 2 : 1)
+                    if end <= words.count, let shade = HueColour(rawValue: words[first..<end].joined(separator: " ")),
+                       (start..<end).allSatisfy({ VolumeCommandGrammar.unsignedWord(text, words, at: $0, prefixStart: prefix) }) {
+                        return (.shade(shade), end, first, nil)
+                    }
+                }
+            }
+            guard let number = VolumeCommandGrammar.parseArgument(text, words, start, prefixStart: prefix),
+                  let change = HueChange.fromReceipt(number.value.receiptTarget, slot: slot) else { return nil }
+            return (change, number.end, number.start, number.signUTF16)
+        })
+    }
+}
+
 enum ValueArgumentEvidence {
     static func arguments(in text: String, timings: [(word: String, start: Double, end: Double)]? = nil,
                           patterns: [PhrasePattern]) -> [DirectCommandSequence.Argument] {
         func owned(_ slot: PhraseSlot) -> [PhrasePattern] { patterns.filter { $0.registeredSlot == slot } }
-        return SpotifyCommandVolumePhrase().includingHistory().completeArguments(in: text, timings: timings, prefixes: owned(.spotifyVolumePhrase))
+        let lighting = PhraseSlot.allCases.filter(\.isHueControl).flatMap { slot in
+            HuePhrase(hue: slot).completeArguments(in: text, timings: timings, prefixes: owned(slot))
+        }
+        return lighting + SpotifyCommandVolumePhrase().includingHistory().completeArguments(in: text, timings: timings, prefixes: owned(.spotifyVolumePhrase))
             + OutputCommandVolumePhrase().includingHistory().completeArguments(in: text, timings: timings, prefixes: owned(.outputVolumePhrase))
             + VolumeCommandPhrase().includingHistory().completeArguments(in: text, timings: timings, prefixes: owned(.youtubeVolumePhrase))
             + ChatSpeedPhrase().includingHistory().completeArguments(in: text, timings: timings, prefixes: owned(.setSpeedPhrase))
@@ -498,7 +591,10 @@ enum ValueArgumentEvidence {
     // the transcript's shared argument colour. Presentation only. — Claude Opus 5.5
     static func presented(in text: String, patterns: [PhrasePattern]) -> [CommandArgumentSpan] {
         func owned(_ slot: PhraseSlot) -> [PhrasePattern] { patterns.filter { $0.registeredSlot == slot } }
-        return SpotifyCommandVolumePhrase().includingHistory().presentedArguments(in: text, prefixes: owned(.spotifyVolumePhrase))
+        let lighting = PhraseSlot.allCases.filter(\.isHueControl).flatMap { slot in
+            HuePhrase(hue: slot).presentedArguments(in: text, prefixes: owned(slot))
+        }
+        return lighting + SpotifyCommandVolumePhrase().includingHistory().presentedArguments(in: text, prefixes: owned(.spotifyVolumePhrase))
             + OutputCommandVolumePhrase().includingHistory().presentedArguments(in: text, prefixes: owned(.outputVolumePhrase))
             + VolumeCommandPhrase().includingHistory().presentedArguments(in: text, prefixes: owned(.youtubeVolumePhrase))
             + ChatSpeedPhrase().includingHistory().presentedArguments(in: text, prefixes: owned(.setSpeedPhrase))
@@ -512,6 +608,13 @@ enum ValueArgumentEvidence {
 enum ValueArgumentContinuation {
     static func predicate(for slot: PhraseSlot) -> ((ArraySlice<String>) -> Bool)? {
         switch slot {
+        case .lightBrightnessPhrase, .lightColourPhrase:
+            let phrase = HuePhrase(hue: slot)
+            var words = HuePhrase.volumeVocabulary
+            if slot == .lightColourPhrase {
+                words.formUnion(HueColour.allCases.flatMap { PhraseMatcher.words($0.rawValue) })
+            }
+            return { phrase.argumentMayContinue($0, vocabulary: words) }
         case .outputVolumePhrase, .youtubeVolumePhrase:
             let volume = VolumeCommandPhrase()
             return { volume.argumentMayContinue($0, vocabulary: VolumeCommandPhrase.volumeVocabulary) }

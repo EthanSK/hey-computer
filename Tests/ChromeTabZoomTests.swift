@@ -54,7 +54,7 @@ import Foundation
         check((defaults.dictionary(forKey: PhraseList.defaultsKey) as? [String: [String]])?[PhraseSlot.setZoomPhrase.rawValue] == [], "deleted Zoom row stays deleted")
         let literal = PhrasePattern(slot: .setZoomPhrase, text: "Zoom", similar: false, dictionaries: .init())
         check(!literal.matches(in: ["zoom", "150"]).isEmpty, "absolute Zoom works with spellings off")
-        let reserved = literal.reservingCustomZoomPhrases(["Zoom 150 demo", "Please zoom 200"])
+        let reserved = literal.reservingCustomValuePhrases(["Zoom 150 demo", "Please zoom 200"])
         check(reserved.matches(in: ["zoom", "150", "demo"]).isEmpty, "complete saved script retains ownership")
         check(reserved.awaitsCustomArgumentContinuation(["zoom", "150"]), "unfinished saved script retains ownership")
         check(!reserved.matches(in: ["zoom", "175"]).isEmpty, "independent new amount remains available")

@@ -145,7 +145,7 @@ enum PhraseHighlights {
     static var repeatCountsEnabled: (String) -> Bool = { CommandRepetition.enabled($0) }
     // Set zoom's amount comes from its own parser too (OI-178/OI-186). — Claude Opus 5.5
     private static let argumentEvidenceSlots: Set<PhraseSlot> = [.spotifyVolumePhrase, .outputVolumePhrase,
-        .youtubeVolumePhrase, .setSpeedPhrase, .setZoomPhrase, .showChatPhrase]
+        .youtubeVolumePhrase, .lightBrightnessPhrase, .lightColourPhrase, .setSpeedPhrase, .setZoomPhrase, .showChatPhrase]
 
     // OI-196: resolve the command once, including its measured pre-reset words, and return
     // just the new document. Clip the finished runs by UTF-16 so signed amounts keep the

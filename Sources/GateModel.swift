@@ -1199,7 +1199,10 @@ private extension SpokenCommandJournal.Phase {
             }
         } else if let pulse = CommandPulse.spoken(action, cue: cue) {
             lastArtworkTask = nil
-            flashCommand(pulse, id: root)
+            // Flash the artwork only. A room-wide confirmation pulse could
+            // overwrite the light colour or brightness we just set.
+            if PhraseSlot(rawValue: action)?.isHueControl == true { showCommandColour(pulse, id: root) }
+            else { flashCommand(pulse, id: root) }
         }
         Diagnostics.shared.record("command.started", info: ["receipt": root.uuidString, "action": action,
                                                             "cue": cue?.diagnosticLabel ?? "none"])
@@ -1444,7 +1447,7 @@ private extension SpokenCommandJournal.Phase {
                         repeatAction(step)
                     }
                 }
-                let step = repetitions.begin(id: id, range: range, repeats: repeatCounts ?? CommandRepetition.enabled(command), requiresTimes: PhraseSlot(rawValue: action)?.repeatCountRequiresTimes == true, bareNumberIsArgument: PhraseSlot(rawValue: action)?.bareNumberIsArgument == true, valueArgument: [PhraseSlot.spotifyVolumePhrase.rawValue, PhraseSlot.outputVolumePhrase.rawValue, PhraseSlot.youtubeVolumePhrase.rawValue, PhraseSlot.setSpeedPhrase.rawValue, PhraseSlot.setZoomPhrase.rawValue].contains(action), discard: discard, command: command,
+                let step = repetitions.begin(id: id, range: range, repeats: repeatCounts ?? CommandRepetition.enabled(command), requiresTimes: PhraseSlot(rawValue: action)?.repeatCountRequiresTimes == true, bareNumberIsArgument: PhraseSlot(rawValue: action)?.bareNumberIsArgument == true, valueArgument: [PhraseSlot.spotifyVolumePhrase.rawValue, PhraseSlot.outputVolumePhrase.rawValue, PhraseSlot.youtubeVolumePhrase.rawValue, PhraseSlot.setSpeedPhrase.rawValue, PhraseSlot.setZoomPhrase.rawValue, PhraseSlot.lightBrightnessPhrase.rawValue, PhraseSlot.lightColourPhrase.rawValue].contains(action), discard: discard, command: command,
                     revisionOwner: action, revisionCheck: check, sealedArgument: finalizedArgument && (action == PhraseSlot.showChatPhrase.rawValue || action == PhraseSlot.switchInputPhrase.rawValue),
                     serialGroup: serialGroup, firstDispatchBefore: dispatchBefore, spokenAt: spokenAt,
                     onInvalidCount: { invalidRepeatCount = true },
@@ -1737,6 +1740,39 @@ private extension SpokenCommandJournal.Phase {
                 self.finishCommand(id, result.succeeded ? .confirmed : .unknown, detail: result.message)
             }
             Diagnostics.shared.record("voice.speed.command", info: ["requested": speed.relayValue, "status": result.status])
+        }
+    }
+
+    private func admitHue(_ command: HuePhrase.Command, slot: PhraseSlot) {
+        // A revised amount must never add a second delta to a completed change.
+        if let root = hueRoots[command.id] {
+            if command.invalid || command.revised { repetitions.invalidateValue(root) }
+            return
+        }
+        guard !command.invalid, !command.revised else { return }
+        let run: (UUID) -> Void = { [weak self] id in self?.requestHue(command.value, slot: slot, receipt: id) }
+        let repeats: Bool?
+        if case .history = command.value { repeats = false } else { repeats = nil }
+        if let id = reserveSpeech(slot.rawValue, target: command.value.receipt, range: command.range,
+            measuredFinalizationWait: command.finalizationWait, serialGroup: "hue.lights", repeatCounts: repeats,
+            onAccepted: { hueRoots[command.id] = $0 }, repeatAction: run) { run(id) }
+    }
+
+    private func requestHue(_ change: HueChange, slot: PhraseSlot, receipt id: UUID) {
+        Task { [weak self] in
+            guard let self else { return }
+            guard !quitting, commandAvailability.isEnabled(slot), repetitions.shouldRun(id) else {
+                finishCommand(id, .superseded); return
+            }
+            guard let permission = repetitions.dispatchPermission(for: id) else {
+                finishCommand(id, .superseded); return
+            }
+            // The speech deadline governs sending to the controller. Its
+            // subsequent Hue discovery and before-write check can take longer.
+            let result = await hueLights.apply(change, slot: slot, expires: Date().timeIntervalSince1970 + 8,
+                                               permission: permission)
+            finishCommand(id, result.confirmed ? .confirmed : (result.attempted ? .unknown : .failedBeforeDispatch),
+                          detail: result.message, hasDispatched: result.attempted)
         }
     }
 
@@ -2221,6 +2257,12 @@ private extension SpokenCommandJournal.Phase {
     }
     @Published var outputVolumePhrase = PhraseSlot.outputVolumePhrase.savedValue() {
         didSet { UserDefaults.standard.set(outputVolumePhrase, forKey: PhraseSlot.outputVolumePhrase.rawValue); updatePhrases() }
+    }
+    @Published var lightBrightnessPhrase = PhraseSlot.lightBrightnessPhrase.savedValue() {
+        didSet { UserDefaults.standard.set(lightBrightnessPhrase, forKey: PhraseSlot.lightBrightnessPhrase.rawValue); updatePhrases() }
+    }
+    @Published var lightColourPhrase = PhraseSlot.lightColourPhrase.savedValue() {
+        didSet { UserDefaults.standard.set(lightColourPhrase, forKey: PhraseSlot.lightColourPhrase.rawValue); updatePhrases() }
     }
     @Published var youtubeVolumePhrase = PhraseSlot.youtubeVolumePhrase.savedValue() {
         didSet { UserDefaults.standard.set(youtubeVolumePhrase, forKey: PhraseSlot.youtubeVolumePhrase.rawValue); updatePhrases() }
@@ -2977,6 +3019,10 @@ private extension SpokenCommandJournal.Phase {
     private var speedDetector = ChatSpeedPhrase().includingHistory()
     // OI-178/OI-186: absolute “Set zoom N”, the same shared value detector as Set speed. — Claude Opus 5.5
     private var setZoomDetector = SetZoomPhrase().includingHistory()
+    let hueLights = HueLights()
+    private var brightnessDetector = HuePhrase(hue: .lightBrightnessPhrase)
+    private var colourDetector = HuePhrase(hue: .lightColourPhrase)
+    private var hueRoots: [UUID: UUID] = [:]
     private var youtubeVolumeDetector = VolumeCommandPhrase().includingHistory()
     // Near misses stay in history only. An amount without a configured prefix never
     // replaces Ethan’s Last Command, which belongs to actual attempts. There is
@@ -3287,7 +3333,7 @@ private extension SpokenCommandJournal.Phase {
         // Rebuild on phrase/file edits, never scan every custom alias on each audio frame. — GPT-6.1 Sol
         let scripts = (customScriptPhrases?.entries ?? []).flatMap(\.phrases)
         let previousOwners = configuredPatterns.filter { $0.key != .rewindVideoPhrase }.values.flatMap { $0 }
-            .map { $0.reservingCustomVolumePhrases(scripts).reservingCustomZoomPhrases(scripts) }
+            .map { $0.reservingCustomVolumePhrases(scripts).reservingCustomValuePhrases(scripts) }
         let owners = scripts.filter { text in
             let words = PhraseMatcher.words(text)
             return !previousOwners.contains {
@@ -3297,7 +3343,7 @@ private extension SpokenCommandJournal.Phase {
         configuredRewindPatterns = (configuredPatterns[.rewindVideoPhrase] ?? []).map { $0.reservingCustomRewinds(owners) }
         configuredVideoVolumePatterns = (configuredPatterns[.youtubeVolumePhrase] ?? []).map { $0.reservingCustomVolumePhrases(scripts) }
         configuredOutputVolumePatterns = (configuredPatterns[.outputVolumePhrase] ?? []).map { $0.reservingCustomVolumePhrases(scripts) }
-        configuredSetZoomPatterns = (configuredPatterns[.setZoomPhrase] ?? []).map { $0.reservingCustomZoomPhrases(scripts) }
+        configuredSetZoomPatterns = (configuredPatterns[.setZoomPhrase] ?? []).map { $0.reservingCustomValuePhrases(scripts) }
     }
     var transcriptionPhraseConflict: Bool {
         (configuredPatterns[.showTranscriptionPhrase] ?? []).contains { customOwnsNewStockPhrase($0, slot: .showTranscriptionPhrase) }
@@ -3380,6 +3426,8 @@ private extension SpokenCommandJournal.Phase {
         case .playMusicPhrase: return \.playMusicPhrase
         case .spotifyVolumePhrase: return \.spotifyVolumePhrase
         case .outputVolumePhrase: return \.outputVolumePhrase
+        case .lightBrightnessPhrase: return \.lightBrightnessPhrase
+        case .lightColourPhrase: return \.lightColourPhrase
         case .youtubeVolumePhrase: return \.youtubeVolumePhrase
         case .nextTrackPhrase: return \.nextTrackPhrase
         case .backPhrase: return \.backPhrase
@@ -5566,6 +5614,9 @@ private extension SpokenCommandJournal.Phase {
         speedDetector.reset()
         setZoomDetector.reset()
         outputVolumeDetector.reset()
+        hueRoots.removeAll()
+        brightnessDetector.reset()
+        colourDetector.reset()
         youtubeVolumeDetector.reset()
         stepReceipts.removeAll()
         speakerOutputDetector.reset()
@@ -5598,6 +5649,13 @@ private extension SpokenCommandJournal.Phase {
         let send = PhraseSlot.sendAgentFlowPhrase
         configuredPatterns[send] = PhrasePattern.withRecordingDestinations(configuredPatterns[send] ?? []) {
             customScriptPhrases?.command(for: $0) != nil
+        }
+        let savedScripts = (customScriptPhrases?.entries ?? []).flatMap(\.phrases)
+        for slot in PhraseSlot.allCases where slot.isHueControl {
+            configuredPatterns[slot] = configuredPatterns[slot]?.compactMap { pattern in
+                guard customScriptPhrases?.command(for: pattern.text) == nil else { return nil }
+                return pattern.reservingCustomValuePhrases(savedScripts)
+            }
         }
         compiledPatterns = configuredPatterns.filter { commandAvailability.isEnabled($0.key) }
         rebuildArgumentOwnership()
@@ -6621,6 +6679,8 @@ private extension SpokenCommandJournal.Phase {
         speedDetector.audio(level: level, seconds: seconds, at: audioTime)
         setZoomDetector.audio(level: level, seconds: seconds, at: audioTime)
         outputVolumeDetector.audio(level: level, seconds: seconds, at: audioTime)
+        brightnessDetector.audio(level: level, seconds: seconds, at: audioTime)
+        colourDetector.audio(level: level, seconds: seconds, at: audioTime)
         youtubeVolumeDetector.audio(level: level, seconds: seconds, at: audioTime)
         speakerOutputDetector.audio(level: level, seconds: seconds, at: audioTime)
         appCommandDetector.audio(level: level, seconds: seconds, at: audioTime)
@@ -6981,6 +7041,8 @@ private extension SpokenCommandJournal.Phase {
         speedDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         setZoomDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         outputVolumeDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
+        brightnessDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
+        colourDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         youtubeVolumeDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         speakerOutputDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, commandSequence: ambientSequence, occurrenceTimings: occurrenceTimings)
         appCommandDetector.update(ambientText, at: Diagnostics.now, timings: ambientTimings, occurrenceTimings: occurrenceTimings)
@@ -7023,7 +7085,7 @@ private extension SpokenCommandJournal.Phase {
         case .mutePhrase, .unmutePhrase, .silentPhrase, .silencePhrase, .unsilencePhrase,
              .muteChatPhrase, .unmuteChatPhrase,
              .switchAppPhrase, .openAppPhrase, .showChatPhrase, .spotifyVolumePhrase,
-             .outputVolumePhrase, .youtubeVolumePhrase, .setSpeedPhrase, .setZoomPhrase, .codexWidePhrase,
+             .outputVolumePhrase, .youtubeVolumePhrase, .lightBrightnessPhrase, .lightColourPhrase, .setSpeedPhrase, .setZoomPhrase, .codexWidePhrase,
              .codexWidthHalfPhrase: return false
         }
     }
@@ -7106,7 +7168,7 @@ private extension SpokenCommandJournal.Phase {
         }
         let transcript = commandContext.text
         defer {
-            if finalValueFrame { spotifyVolumeDetector.endUtterance(); outputVolumeDetector.endUtterance(); speedDetector.endUtterance(); setZoomDetector.endUtterance(); youtubeVolumeDetector.endUtterance(); finalValueFrame = false }
+            if finalValueFrame { spotifyVolumeDetector.endUtterance(); outputVolumeDetector.endUtterance(); speedDetector.endUtterance(); setZoomDetector.endUtterance(); youtubeVolumeDetector.endUtterance(); brightnessDetector.endUtterance(); colourDetector.endUtterance(); finalValueFrame = false }
         }
         // REGRESSION ORDER-R9 (Astra finding 4): every family used to reserve and start inside its
         // own poll, in a fixed family order. Next track was polled before Music, so “Pause music
@@ -7193,6 +7255,8 @@ private extension SpokenCommandJournal.Phase {
             speedDetector.cancelPending(prefixes: patterns(for: .setSpeedPhrase), endPatterns: endPatterns)
             setZoomDetector.cancelPending(prefixes: patterns(for: .setZoomPhrase), endPatterns: endPatterns)
             outputVolumeDetector.cancelPending(prefixes: patterns(for: .outputVolumePhrase), endPatterns: endPatterns)
+            brightnessDetector.cancelPending(prefixes: patterns(for: .lightBrightnessPhrase), endPatterns: endPatterns)
+            colourDetector.cancelPending(prefixes: patterns(for: .lightColourPhrase), endPatterns: endPatterns)
             youtubeVolumeDetector.cancelPending(prefixes: patterns(for: .youtubeVolumePhrase), endPatterns: endPatterns)
             speakerOutputDetector.cancelPending(patterns: activeSpeakerCommands.map(\.pattern), endPatterns: endPatterns)
             appCommandDetector.consumeAll(switchPrefixes: patterns(for: .switchAppPhrase), openPrefixes: patterns(for: .openAppPhrase))
@@ -7447,6 +7511,16 @@ private extension SpokenCommandJournal.Phase {
                     requestYouTubeVolume(request, receipt: id)
                 }
             }
+            }
+        }
+        let brightness = brightnessDetector.poll(at: Diagnostics.now, prefixes: patterns(for: .lightBrightnessPhrase),
+            freshWordsFrom: commandContext.prefixCount, utteranceEnded: utteranceEnded)
+        let colours = colourDetector.poll(at: Diagnostics.now, prefixes: patterns(for: .lightColourPhrase),
+            freshWordsFrom: commandContext.prefixCount, utteranceEnded: utteranceEnded)
+        for (slot, commands) in [(PhraseSlot.lightBrightnessPhrase, brightness), (.lightColourPhrase, colours)] {
+            for command in commands {
+                standaloneWake.cancelPending(patterns: wakePatterns, endPatterns: [command.pattern])
+                starts.add(covering: command.range) { [self] in admitHue(command, slot: slot) }
             }
         }
         if finalValueFrame { reportUnclaimedVolumeAmount() }
