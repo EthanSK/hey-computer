@@ -355,6 +355,7 @@ import Foundation
             let new = longCapture.observe([playbackCandidate],scope:scope,words:PhraseMatcher.words(playbackText),clock:.init(spans:current),now:1000+index)
             check(new.count == 1, "a later measured window still gets its own read after \(index) candidates")
         }
+        rolloverStartChecks()
         var beginningContext = CommandRecognitionContext()
         let completeWords = "conversation Pause music", completeClock = spans(completeWords)
         _ = beginningContext.update(completeWords,timings:completeClock,capturedAt:10,inputTime:2)
@@ -542,6 +543,50 @@ import Foundation
     // then a room whose level never falls below 0.02. The decoder's own progress measures the
     // trailing speech gap; the leading gap, continued speech and Apple-style progress keep
     // their existing refusals, and each held gate reports its own reason. — Claude Opus 5.5
+    static func rolloverStartChecks() {
+        let forms: [CommandRecognitionContext.Form] = [.init(words: ["turn", "around"], takesArgument: false)]
+        func rotated(twice: Bool = false) -> CommandRecognitionContext {
+            var view = CommandRecognitionContext()
+            _ = view.update("turn", timings: [("turn", 19.7, 20)], capturedAt: 100, inputTime: 20)
+            check(view.boundary(rollover: true, quiet: nil, forms: forms), "freeze measured incomplete phrase")
+            if twice { check(view.boundary(rollover: true, quiet: nil, forms: forms), "keep one physical endpoint before fresh words") }
+            return view
+        }
+        func admits(_ start: Double, duration: Double = 0.1, native: Bool = false, late: Double = 0) -> Bool {
+            var view = rotated()
+            let end = start + duration
+            _ = view.update("speak", timings: [("speak", start, end)], capturedAt: 100 + end + late, inputTime: end,
+                            nativePoints: native)
+            return view.sentenceBeginnings.contains(0)
+        }
+        check(!admits(0.299) && admits(0.300), "refused join respects the same measured start threshold")
+        check(!admits(0.1, late: 10), "late delivery cannot turn a clipped start into a gap")
+        check(!admits(11, duration: 0) && admits(11, duration: 0, native: true), "native points only, never arrival fallback")
+        var view = rotated(twice: true)
+        check(!view.update("open", timings: [("open", 11, 11.2)], capturedAt: 111.2, inputTime: 11.2),
+              "long gap retires the unfinished command")
+        check(view.sentenceBeginnings == [0] && view.sentenceBeginning == nil, "sentence timing recovered without a synthetic native start")
+        _ = view.update("open player", timings: [("open", 11, 11.2), ("player", 11.2, 11.4)], capturedAt: 111.4, inputTime: 11.4)
+        check(view.sentenceBeginnings == [0], "an appended suffix keeps the same start")
+        _ = view.update("player", timings: [("player", 11.2, 11.4)], capturedAt: 111.4, inputTime: 11.4)
+        check(view.sentenceBeginnings.isEmpty, "renumbered word cannot inherit the first start")
+        view = rotated()
+        _ = view.update("we speak", timings: [("we", 11, 11.1), ("speak", 11.1, 11.2)], capturedAt: 111.2, inputTime: 11.2)
+        _ = view.update("speak", timings: [("speak", 11.1, 11.2)], capturedAt: 111.2, inputTime: 11.2)
+        check(view.sentenceBeginnings.isEmpty, "a disappearing lead-in does not become fresh speech")
+        view = rotated()
+        _ = view.update("we speak", timings: [], capturedAt: 100.5, inputTime: 0.5)
+        _ = view.update("speak", timings: [("speak", 0.5, 0.6)], capturedAt: 100.6, inputTime: 0.6)
+        check(view.sentenceBeginnings.isEmpty, "an untimed lead-in cannot prove a new start when cropped")
+        view = rotated()
+        _ = view.update("speak", timings: [("speak", 8, 9)], capturedAt: 100.2, inputTime: 0.2)
+        check(view.sentenceBeginnings.isEmpty, "future words beyond captured samples cannot prove a gap")
+        view = rotated().discardedBoundaryContext(forms: forms, continuous: false, quiet: nil)
+        view.lostUtteranceStart()
+        _ = view.update("speak", timings: [("speak", 11, 11.2)], capturedAt: 111.2, inputTime: 11.2)
+        check(view.sentenceBeginnings.isEmpty, "lost input cannot inherit timing proof")
+    }
+
     static func decodedProgressChecks() {
         func decoded(_ sequence: DirectCommandSequence, _ on: Bool) -> DirectCommandSequence {
             var copy = sequence, ending = copy.ending

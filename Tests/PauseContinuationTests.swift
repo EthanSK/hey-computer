@@ -403,14 +403,14 @@ struct PauseContinuationTests {
                     "isolation: a complete command in the new fragment is judged on its own words", "\(run.dispatched)")
         }
 
-        // MARK: Recognizer boundary timing is unchanged
+        // MARK: Only quiet permits a scheduled rotation
         var rollover = SpeechRollover()
         rollover.consumed(seconds: 45, quiet: false); rollover.consumed(seconds: 0.8, quiet: true)
         var early = SpeechRollover()
         early.consumed(seconds: 45, quiet: false); early.consumed(seconds: 0.7, quiet: true)
         var hard = SpeechRollover()
         hard.consumed(seconds: 120, quiet: false)
-        t.check(rollover.shouldReset && !early.shouldReset && hard.shouldReset, "timing: rollover thresholds unchanged (45 s + 0.8 s quiet, 120 s)")
+        t.check(rollover.shouldReset && !early.shouldReset && !hard.shouldReset, "timing: wait for 45 s and 0.8 s quiet even after two minutes")
         var onset = SpeechOnset()
         _ = onset.consumed(seconds: 1, quiet: true)
         let notYet = onset.reachedPause

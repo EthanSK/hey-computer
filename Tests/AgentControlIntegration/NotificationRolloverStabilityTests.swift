@@ -32,7 +32,7 @@ final class NotificationRolloverStabilityTests: XCTestCase {
             }
             feed(first, at: 12, stable: false, adapter: &adapter, core: &core)
             var clock = SpeechRollover()
-            clock.consumed(seconds: 120, quiet: false)
+            clock.consumed(seconds: 45, quiet: true)
             let drained = try await NeuralRolloverDrain.publishIfDue(clock,
                 current: SpeechUpdate(text: first, audioTime: 1.2), realSamples: 19_200) {
                     .timedFinish { (first, [(word: first.lowercased(), start: 1, end: 1.1)]) }
@@ -63,7 +63,7 @@ final class NotificationRolloverStabilityTests: XCTestCase {
             [("end", .nan, 1.1)], [("end", 1.1, 1)], [("end", 1.3, 1.4)]]
         for timings in invalid {
             var clock = SpeechRollover()
-            clock.consumed(seconds: 120, quiet: false)
+            clock.consumed(seconds: 45, quiet: true)
             let drained = try await NeuralRolloverDrain.publishIfDue(clock,
                 current: SpeechUpdate(text: "old text", audioTime: 1.2, finalizedWordCount: 2),
                 realSamples: 19_200) { .timedFinish { ("End", timings) } }
@@ -77,7 +77,7 @@ final class NotificationRolloverStabilityTests: XCTestCase {
 
     func testNativeParakeetPointTimestampsBecomeStableWithoutInventedDuration() async throws {
         var clock = SpeechRollover()
-        clock.consumed(seconds: 120, quiet: false)
+        clock.consumed(seconds: 45, quiet: true)
         let drained = try await NeuralRolloverDrain.publishIfDue(clock,
             current: SpeechUpdate(text: "End", audioTime: 1.2), realSamples: 19_200) {
                 .timedFinish { ("End", [(word: "end", start: 1, end: 1)]) }

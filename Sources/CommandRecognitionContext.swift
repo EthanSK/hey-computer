@@ -83,6 +83,8 @@ struct CommandRecognitionContext {
     private var previousCredit = 0.0
     private var eligibleStart = 0
     private var previousLastHost: Double?
+    // Only an unbroken capture can prove a start on the far side of a rotation. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
+    private var rolloverPredecessor: (end: Double, quiet: Double)?
     private var boundaryQuiet = 0.0
     private var eligibleForms: [Form]?
     private var restartForms: [Form] = []
@@ -142,6 +144,13 @@ struct CommandRecognitionContext {
         }
         if !pending.isEmpty {
             empty.contestedOwners = pending.map { .init(partial: $0, quiet: max(0, quiet ?? 0)) }
+        }
+        // After a quiet rotation, Nemotron can re-prime on the next onset
+        // before it has emitted a single new word. Transfer only the measured
+        // gap, and only through that same uninterrupted stretch of quiet. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
+        if needsFreshWords, quietCompleted, !resumedBeforeWords, let quiet, quiet >= SpeechOnset.pauseSeconds,
+           let prior = rolloverPredecessor {
+            empty.rolloverPredecessor = (prior.end, quiet)
         }
         if continuous {
             empty.claims = Array(claims.filter { $0.audio != nil }.suffix(empty.retainedClaimLimit))
@@ -423,6 +432,11 @@ struct CommandRecognitionContext {
             return starts.contains { $0.lowerBound == audio.lowerBound && SpeechOccurrenceTimings.overlaps($0, audio) }
         })
     }
+    private mutating func rememberSentenceBeginning(_ audio: ClosedRange<Double>) {
+        guard !completedSentenceBeginnings.contains(audio) else { return }
+        completedSentenceBeginnings.append(audio)
+        if completedSentenceBeginnings.count > 64 { completedSentenceBeginnings.removeFirst() }
+    }
     private var previousFinalTrivia = ""
     var beginsUtteranceAtEndpoint: Bool { genuineUtteranceStart == spans.count }
 
@@ -464,10 +478,8 @@ struct CommandRecognitionContext {
             let knownStart = segment.wordRange.lowerBound > 0 ? start : genuineUtteranceStart
             if let knownStart, knownStart < end {
                 if let audio = occurrenceTimings.audioRange(in: knownStart..<(knownStart + 1)),
-                   segment.wordRange.lowerBound > 0 || genuineStartAudio.map({ SpeechOccurrenceTimings.overlaps($0, audio) }) == true,
-                   !completedSentenceBeginnings.contains(audio) {
-                    completedSentenceBeginnings.append(audio)
-                    if completedSentenceBeginnings.count > 64 { completedSentenceBeginnings.removeFirst() }
+                   segment.wordRange.lowerBound > 0 || genuineStartAudio.map({ SpeechOccurrenceTimings.overlaps($0, audio) }) == true {
+                    rememberSentenceBeginning(audio)
                 }
                 let finalText: String?
                 if knownStart < prefixCount {
@@ -646,6 +658,12 @@ struct CommandRecognitionContext {
         } else { restartForms = [] }
         independentFixedForms = forms.filter { !$0.takesArgument }
         let previousWords = spans.count
+        if !needsFreshWords {
+            rolloverPredecessor = nil
+            if rollover, let end = hostEnd(of: (previousWords - 1)..<previousWords) {
+                rolloverPredecessor = (end, max(0, quiet ?? 0))
+            }
+        }
         let trim: Int
         var retainedEnd = previousWords
         if (!rollover || finalized) && unfinished == nil { self = Self(); return false }
@@ -736,16 +754,29 @@ struct CommandRecognitionContext {
         anchorClock(capturedAt: capturedAt, inputTime: inputTime)
         let fresh = Self.softLines(raw), words = PhraseMatcher.words(fresh)
         var kept = true
+        let aligned = (needsFreshWords || hasPrefix || rolloverPredecessor != nil)
+            && words == timings.map(\.word) && timings.allSatisfy { Self.measured($0, nativePoint: nativePoints) }
+            && zip(timings, timings.dropFirst()).allSatisfy { $0.start <= $1.start && $0.end <= $1.end }
+        // A long pause can correctly break a phrase join and still prove
+        // the start of a new sentence. Require both recorded audio and
+        // physical separation. A late callback or position zero cannot do it. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
+        var recoveredStart: Double?
+        if let prior = rolloverPredecessor, aligned, let first = timings.first,
+           let inputTime, inputTime.isFinite, first.end <= inputTime,
+           let anchor, let capturedAt, capturedAt.isFinite, captureBreaks.isEmpty,
+           CommandEnding.hasStartGap(min(anchor, capturedAt - inputTime) + first.start - prior.end),
+           CommandEnding.hasStartGap(prior.quiet + first.start) {
+            recoveredStart = anchor
+        }
         if needsFreshWords || hasPrefix {
             guard !words.isEmpty else { needsFreshWords = true; return true }
-            let aligned = words == timings.map(\.word) && timings.allSatisfy { Self.measured($0, nativePoint: nativePoints) }
-                && zip(timings, timings.dropFirst()).allSatisfy { $0.start <= $1.start && $0.end <= $1.end }
             // A provider can first publish the right words without reliable spans.
             // Preserve the pending join for a later timed revision of this fragment.
             if !aligned, let at = capturedAt, let last = previousLastHost, CommandPhraseTiming.acceptsContinuationGap(at - last, quiet: boundaryQuiet) {
                 // Bind only the first related arrival for refusal. No text, measured span
                 // or positive join is created while waiting for native alignment.
                 observeContestedFragment(words, capturedAt: at)
+                rolloverPredecessor = nil
                 needsFreshWords = true; return true
             }
             let gap = timings.first.flatMap { first in anchor.flatMap { origin in previousLastHost.map { origin + first.start - $0 } } }
@@ -804,6 +835,7 @@ struct CommandRecognitionContext {
                 if !startsKnownUtterance { lostUtteranceStart() }
                 else { genuineStartAudio = originalBeginning }
                 completedSentenceBeginnings = completedBeginnings
+                anchor = recoveredStart
                 anchorClock(capturedAt: capturedAt, inputTime: inputTime); kept = false
             }
             needsFreshWords = false; canCompleteFrozen = false; quietCompleted = false
@@ -829,6 +861,12 @@ struct CommandRecognitionContext {
                 return segment.origin + span.end
             }
             return anchor.map { $0 + span.end }
+        }
+        // Bind the gap to this exact recording, without manufacturing a
+        // provider final for wake, reply, or whole-utterance custom commands. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
+        rolloverPredecessor = nil
+        if recoveredStart != nil, !hasPrefix, let audio = occurrenceTimings.audioRange(in: 0..<1) {
+            rememberSentenceBeginning(audio)
         }
         if genuineStartAudio == nil, let start = genuineUtteranceStart,
            occurrenceTimings.hasMeasuredWords(in: start..<(start + 1)) {

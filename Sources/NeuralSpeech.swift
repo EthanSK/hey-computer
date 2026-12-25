@@ -157,8 +157,8 @@ actor NeuralSpeech: SpeechBackend {
             let old = recentAudio.removeFirst()
             recentSeconds -= Double(old.frameLength) / old.format.sampleRate
         }
-        // A re-prime can report its measured quiet. A drained scheduled rotation can
-        // continue even without quiet. A notification or audio loss starts fresh.
+        // A re-prime or a scheduled rotation can report its measured quiet.
+        // A notification or audio loss starts fresh. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
         var continuablePause: Double?
         var continuousRollover = false
         let quietBeforeOnset = onset.quietSeconds
@@ -202,7 +202,7 @@ actor NeuralSpeech: SpeechBackend {
             completedUtterance = true; ended = true
         }
         let changed = !text.isEmpty && text != previousText
-        if changed { previousText = text }
+        if changed { previousText = text; rollover.wordsChanged() }
         let decodedTime = await currentAudioTime()
         let update = SpeechUpdate(text: changed ? text : nil, audioTime: decodedTime, reset: reset, utteranceEnded: ended,
                             wordTimings: changed ? await currentWordTimings() : nil, inputAudioTime: Double(fedSamples) / 16000,

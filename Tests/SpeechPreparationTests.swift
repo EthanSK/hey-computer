@@ -57,7 +57,19 @@ actor LoadProbe {
         precondition(rollover.shouldReset)
         rollover = SpeechRollover()
         rollover.consumed(seconds: 120, quiet: false)
-        precondition(rollover.shouldReset, "Noisy input must still have bounded recognition state")
+        precondition(!rollover.shouldReset, "The old hard deadline must not cut speech")
+        for _ in 0..<300 {
+            rollover.consumed(seconds: 0.799, quiet: true)
+            precondition(!rollover.shouldReset, "A short hesitation is not a safe break")
+            rollover.consumed(seconds: 0.2, quiet: false)
+            precondition(!rollover.shouldReset, "Noise or continuing speech keeps the decoder")
+        }
+        rollover.consumed(seconds: 0.79, quiet: true)
+        rollover.wordsChanged()
+        rollover.consumed(seconds: 0.02, quiet: true)
+        precondition(!rollover.shouldReset, "Recognized soft speech vetoes acoustic quiet")
+        rollover.consumed(seconds: 0.78, quiet: true)
+        precondition(rollover.shouldReset, "Retire at the first settled gap after long speech")
         var onset = SpeechOnset()
         precondition(!onset.consumed(seconds: 1, quiet: true))
         precondition(!onset.reachedPause)
@@ -68,6 +80,6 @@ actor LoadProbe {
         precondition(!onset.consumed(seconds: 0.1, quiet: false), "Continuous speech must not repeatedly restart")
         precondition(!onset.consumed(seconds: 0.2, quiet: true))
         precondition(!onset.consumed(seconds: 0.1, quiet: false), "Short word gaps keep context")
-        print("Passed speech lifetime checks: serialized20loads, cancellation, speech across45seconds, quiet rollover and120second hard limit.")
+        print("Passed speech lifetime checks: 20 serialized loads, cancellation, speech beyond 120 seconds and settled quiet rollover.")
     }
 }

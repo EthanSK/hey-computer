@@ -11,6 +11,7 @@ extension PhrasePattern {
 }
 struct CommandEnding {
     static let threshold = 0.300
+    static func hasStartGap(_ gap: Double) -> Bool { gap.isFinite && gap + 1e-9 >= threshold }
     static let videoBackGap = 2 * threshold
     // Playback is evidence about the command itself. A count extends the
     // measured tail but is not part of the playback lookup. — GPT-6.3 Astra
@@ -71,7 +72,7 @@ struct CommandEnding {
     static func sentenceBreaks(in clock: SpeechOccurrenceTimings, words: [String]) -> Set<Int> {
         guard clock.spans.count == words.count, clock.spans.map(\.word) == words else { return [] }
         return Set(words.indices.dropFirst().filter { index in
-            clock.spans[index].start - clock.spans[index - 1].end + 1e-9 >= threshold &&
+            hasStartGap(clock.spans[index].start - clock.spans[index - 1].end) &&
                 clock.hasMeasuredWords(in: (index - 1)..<(index + 1))
         })
     }
@@ -195,7 +196,7 @@ struct CommandEnding {
             guard start >= 0, start < words.count, clock.hasMeasuredWords(in: start..<(start + 1)) else { return .pending }
             if start == 0 { return utteranceStart == 0 || utteranceStarts.contains(0) ? nil : .missingStart }
             guard clock.hasMeasuredWords(in: (start - 1)..<(start + 1)) else { return .pending }
-            if clock.spans[start].start - clock.spans[start - 1].end + 1e-9 >= Self.threshold { return nil }
+            if Self.hasStartGap(clock.spans[start].start - clock.spans[start - 1].end) { return nil }
             guard let prior = completed.last(where: { connected($0, to: cursor, clock: clock) }) else { return .missingStart }
             cursor = prior
         }

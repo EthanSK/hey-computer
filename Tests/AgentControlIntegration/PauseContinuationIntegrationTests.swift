@@ -1494,6 +1494,9 @@ import FluidAudio
                 let before = try await NeuralRolloverDrain.publishIfDue(clock, current: current, realSamples: samples, decoder: decoder)
                 XCTAssertNil(before); XCTAssertTrue(events.isEmpty)
                 clock.consumed(seconds: 0.11, quiet: false)
+                let speaking = try await NeuralRolloverDrain.publishIfDue(clock, current: current, realSamples: samples, decoder: decoder)
+                XCTAssertNil(speaking); XCTAssertTrue(events.isEmpty)
+                clock.consumed(seconds: SpeechRollover.pauseSeconds, quiet: true)
                 let result = try await NeuralRolloverDrain.publishIfDue(clock, current: current, realSamples: samples, decoder: decoder)
                 let publication = try XCTUnwrap(result), published = publication.update
                 let readback = try XCTUnwrap(publication.notificationFinal(through: realEnd))
@@ -1939,7 +1942,7 @@ import FluidAudio
                     let now = Diagnostics.now, text = "Fixture green canvas"
                     let points: [CommandRecognitionContext.Span] = [("fixture", 0.1, 0.1), ("green", 0.4, 0.4), ("canvas", 0.6, 0.6)]
                     var clock = SpeechRollover()
-                    clock.consumed(seconds: 120.1, quiet: false)
+                    clock.consumed(seconds: 45, quiet: true)
                     let chunk = StreamingChunkSize.ms320
                     let drained = try await NeuralRolloverDrain.publishIfDue(clock, current: .init(text: text, audioTime: 0.7),
                         realSamples: 11_200) {
@@ -2108,6 +2111,29 @@ import FluidAudio
         }
     }
 
+    func testAppleWaitsForQuietPastTwoMinutes() async throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("Apple SpeechAnalyzer requires macOS 26") }
+        let provider = AppleLocalSpeech()
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let input = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8_000))
+        input.frameLength = 8_000
+        let samples = try XCTUnwrap(input.floatChannelData?[0])
+        let native = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true))
+        await provider.commandFixtureInput(format: native, processed: 119.8) {
+            await provider.commandFixtureResult("done", timings: [("done", 119.8, 120.3)], final: true)
+        }
+        samples.update(repeating: 0.1, count: 8_000)
+        let speaking = try await provider.consume(input)
+        XCTAssertNil(speaking.text)
+        samples.update(repeating: 0, count: 8_000)
+        let shortPause = try await provider.consume(input)
+        XCTAssertNil(shortPause.text)
+        let settled = try await provider.consume(input)
+        XCTAssertEqual(settled.text, "done")
+        XCTAssertEqual(settled.finalizedWordCount, 1)
+        await provider.close()
+    }
+
     private func appleRetirement(earlierFinal: String? = nil, tail: String, genuineTail: Bool = false) async throws -> (SpeechUpdate, SpeechUpdate) {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Apple SpeechAnalyzer requires macOS 26") }
         let provider = AppleLocalSpeech()
@@ -2133,7 +2159,11 @@ import FluidAudio
             await provider.commandFixtureResult(tail, timings: current, final: false)
         }
         if genuineTail { await provider.commandFixtureResult(tail, timings: current, final: true) }
-        let retired = try await provider.consume(buffer)
+        let frames = AVAudioFrameCount(SpeechRollover.pauseSeconds * format.sampleRate)
+        let pause = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        pause.frameLength = frames
+        pause.int16ChannelData![0].update(repeating: 0, count: Int(frames))
+        let retired = try await provider.consume(pause)
         await provider.close()
         return (partial, retired)
     }

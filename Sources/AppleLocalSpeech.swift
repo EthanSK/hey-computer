@@ -21,10 +21,9 @@ actor AppleLocalSpeech: SpeechBackend {
     private var finalizedTimings: [(word: String, start: Double, end: Double)] = []
     private var failure: Error?
     private var scheduledRollover: DrainedSpeechRollover?
-    private var duration = 0.0
+    private var rollover = SpeechRollover()
     private var processedSeconds = 0.0
     private var recognitionRevision: UInt64 = 0
-    private var quiet = 0.0
     private var generation = UUID()
 
     func prepare(directory: URL) async throws -> Double {
@@ -70,7 +69,9 @@ actor AppleLocalSpeech: SpeechBackend {
     private func receive(_ text: String, timings: [(word: String, start: Double, end: Double)], final: Bool, range: CMTimeRange, token: UUID) {
         guard token == generation else { return }
         recognitionRevision &+= 1
-        latest = [finalized, text].filter { !$0.isEmpty }.joined(separator: " ")
+        let transcript = [finalized, text].filter { !$0.isEmpty }.joined(separator: " ")
+        if transcript != latest { rollover.wordsChanged() }
+        latest = transcript
         latestTimings = finalizedTimings + timings
         finalizedFramePending = finalizedFramePending || (final && !text.isEmpty)
         if final, !text.isEmpty, customSpeechFinals.accept(start: range.start.seconds, end: range.end.seconds) {
@@ -84,7 +85,8 @@ actor AppleLocalSpeech: SpeechBackend {
     // Exercise the real receive/consume/finish ordering with deterministic
     // analyzer callbacks, without loading a model or opening a microphone.
     func commandFixtureInput(format: AVAudioFormat, processed: Double, onFinish: @escaping @Sendable () async -> Void) {
-        targetFormat = format; processedSeconds = processed; duration = processed
+        targetFormat = format; processedSeconds = processed
+        rollover.consumed(seconds: processed, quiet: false)
         let (stream, input) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(12))
         continuation = input
         results = Task { for await _ in stream { }; await onFinish() }
@@ -107,8 +109,7 @@ actor AppleLocalSpeech: SpeechBackend {
             try await resetForDiscontinuity()
         }
         let seconds = Double(mono.frameLength) / mono.format.sampleRate
-        duration += seconds
-        quiet = SpeechPCM.level(mono) < 0.02 ? quiet + seconds : 0
+        rollover.consumed(seconds: seconds, quiet: SpeechPCM.level(mono) < 0.02)
         guard let targetFormat, let continuation else { throw BridgeError.message("Apple local speech isn't ready.") }
         let buffer: AVAudioPCMBuffer
         if mono.format == targetFormat { buffer = mono }
@@ -138,7 +139,9 @@ actor AppleLocalSpeech: SpeechBackend {
         // batch. Only a genuine final covering the aggregate tail closes it.
         let genuineAggregate = finalizedFramePending ? finalized : nil
         let genuineFinalCount = completedCommandUtterances.count
-        let retiresGeneration = duration >= 120 || (duration >= 45 && quiet >= SpeechRollover.pauseSeconds)
+        // Finish may publish more words. Keep the quiet measured before that flush. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
+        let retirementPause = rollover.shouldReset ? rollover.quietSeconds : nil
+        let retiresGeneration = retirementPause != nil
         if retiresGeneration {
             // Native finish joins the existing producer before its generation is
             // retired. Publish the real words and native completed ranges, so an
@@ -160,7 +163,7 @@ actor AppleLocalSpeech: SpeechBackend {
                             completedCommandUtterances: completed, genuineFinalCount: genuineFinalCount,
                             continuablePause: rolloverQuiet.flatMap { $0 >= SpeechRollover.pauseSeconds ? min($0, SpeechOnset.pauseSeconds) : nil },
                             continuousRollover: rolloverQuiet != nil)
-        if retiresGeneration { scheduledRollover = DrainedSpeechRollover(quiet: quiet, text: latest, update: update) }
+        if let retirementPause { scheduledRollover = DrainedSpeechRollover(quiet: retirementPause, text: latest, update: update) }
         return update
     }
     // Finalize the existing analyzer through a candidate control word, without stopping capture or opening another recognizer. — GPT-6.1 Sol
@@ -188,7 +191,7 @@ actor AppleLocalSpeech: SpeechBackend {
         await analyzer?.cancelAndFinishNow()
         results?.cancel(); await results?.value; results = nil
         analyzer = nil; targetFormat = nil; converter = nil
-        latest = ""; emitted = ""; finalized = ""; failure = nil; duration = 0; quiet = 0; scheduledRollover = nil
+        latest = ""; emitted = ""; finalized = ""; failure = nil; rollover = SpeechRollover(); scheduledRollover = nil
         finalizedFramePending = false
         customSpeechFinals = CustomSpeechFinals()
         completedCommandUtterances.removeAll()

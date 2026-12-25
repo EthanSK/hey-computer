@@ -21,9 +21,12 @@ actor SpeechPreparationGate {
 struct SpeechRollover {
     static let pauseSeconds = 0.8
     private var seconds = 0.0
-    // Read-only for the between-words boundary report (NeuralSpeech.consume). — Claude Opus 5.5
     private(set) var quietSeconds = 0.0
-    var shouldReset: Bool { seconds >= 120 || (seconds >= 45 && quietSeconds >= Self.pauseSeconds) }
+    // Rotate at the first settled pause to limit decoder history. Elapsed
+    // time alone must never cut across speech, even in a long or noisy session. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
+    var shouldReset: Bool { seconds >= 45 && quietSeconds >= Self.pauseSeconds }
+    // Soft speech can still change the transcript below the level threshold. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
+    mutating func wordsChanged() { quietSeconds = 0 }
     mutating func consumed(seconds duration: Double, quiet: Bool) {
         seconds += duration
         quietSeconds = quiet ? quietSeconds + duration : 0

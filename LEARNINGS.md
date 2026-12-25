@@ -1422,3 +1422,9 @@ Use the same pinned input for the meter and recognition. During a cold neural st
 ## 21 December 2026 — Alternate spellings for a named window
 
 The complete right-half suffix has one editable dictionary in GateCore. Window sizing resolves the running app separately. Both ordinary detection and continuation after a recognizer reset read the same suffix patterns. A compact command listing by itself does not establish the active spellings. Check the effective spellings in the JSON inventory and exercise an app name plus suffix through the frame handler with effects intercepted. The rollover fixture starts with spelling recognition disabled, so exercise both values explicitly. An exact custom command still owns its entire phrase.
+
+## 25 December 2026 — First words after a scheduled recognition reset
+
+A phrase join and a sentence start answer different questions. A long measured gap can rule out continuing the old phrase and qualify the first new command at the same time. Preserve that evidence on the capture clock through a quiet re-prime. Never use delivery delay, the new word index or a forced decoder finish as a substitute for measured speech boundaries. Exercise the actual admission callbacks with playback both present and absent.
+
+Use the same quiet-only rotation policy for the local providers. Continuous sound can extend a batch beyond two minutes. The opt-in SpeechRotationBackendTests take HCHAT_ROLLOVER_TEST_RESOURCES pointing to a built app's Contents/Resources directory. They process the bundled test recording through the local English model, including a long uninterrupted stretch and the next quiet gaps, without opening a microphone.

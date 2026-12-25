@@ -1101,6 +1101,73 @@ import XCTest
             _ = await model.commandFixtureTeardown()
         }
     }
+    // A decoder can rotate between an unfinished sentence and a new command.
+    // Use the real listener callbacks and a dispatch sink, never the desktop. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
+    func testSensitiveStartAfterContinuousRollover() async throws {
+        let effects = Effects(), model = try model(effects, timing: true)
+        model.commandFixtureRunningModel(.nemotron560)
+        var runs: [(String, String)] = []
+        XCTAssertTrue(model.recordCommandFixtureDispatch { key, target, _ in runs.append((key, target)) })
+        var env = DesktopCommands.Environment()
+        env.session = { .interactive }
+        env.running = { [AppCandidate(id: "fixture.player", names: ["Player"], pid: 51)] }
+        env.installed = { [] }
+        env.open = { _ in XCTFail("No launch"); return false }
+        env.activate = { _ in XCTFail("No activation"); return false }
+        model.desktopCommands = DesktopCommands(environment: env)
+
+        func check(_ text: String, _ action: String?, offset: Double = 11, playing: Bool = false,
+                   continuous: Bool = true, settled: Bool = false, reprime: Bool = false) {
+            runs.removeAll()
+            let now = Diagnostics.now
+            let first = now - offset - 0.5
+            let reads = effects.playback.reads.count
+            let boundary = first - (reprime ? 2.5 : 0)
+            let last = settled ? 119.2 : 120.0
+            XCTAssertTrue(model.commandFixtureFrame("discussion", reset: true, timings: [("discussion", last - 0.1, last)],
+                capturedAt: boundary, inputAudioTime: 120, liveDeadline: now + 4, audioTime: 120))
+            XCTAssertTrue(model.commandFixtureBoundary(pause: settled ? 0.8 : (continuous ? nil : 0), capturedAt: boundary,
+                inputAudioTime: 120, continuousRollover: continuous))
+            if reprime {
+                model.commandFixtureQuiet(seconds: 2.5, capturedAt: first, inputTime: 2.5, deadline: now + 4)
+                XCTAssertTrue(model.commandFixtureBoundary(pause: 2, capturedAt: first, inputAudioTime: 2.5))
+            }
+            let spans: [SpeechOccurrenceTimings.Span] = PhraseMatcher.words(text).enumerated().map { i, word in
+                let start = offset + Double(i) * 0.1
+                return (word, start, start + 0.1)
+            }
+            let end = spans.last!.end
+            for count in [1, spans.count, spans.count] {
+                let partial = Array(spans.prefix(count))
+                let time = partial.last!.end
+                XCTAssertTrue(model.commandFixtureFrame(partial.map(\.word).joined(separator: " "),
+                    timings: partial, capturedAt: first + time, inputAudioTime: time,
+                    liveDeadline: now + 4, nativeCustomGrouping: true, audioTime: time))
+                if effects.playback.reads.count > reads { effects.playback.reply(playing) }
+                XCTAssertTrue(runs.isEmpty, "Must still wait after \(text)")
+            }
+            for extra in [0.8, 1.3] {
+                model.commandFixtureQuiet(seconds: 0.5, capturedAt: first + end + extra, inputTime: end + extra,
+                                          deadline: now + 4)
+            }
+            XCTAssertEqual(runs.map(\.0), action.map { [$0] } ?? [], "\(text), offset=\(offset), video=\(playing)")
+            if action == "app" { XCTAssertEqual(runs.first?.1, "player") }
+        }
+        for playing in [false, true] {
+            check("Open Player", "app", playing: playing)
+            check("Player window right", "rightHalfPhrase", playing: playing)
+            check("Speak", "unsilenceSpeakers", playing: playing)
+            check("Open Player", nil, offset: 0.299, playing: playing)
+            check("Open Player", "app", offset: 0.300, playing: playing)
+            check("we open player", nil, playing: playing)
+            check("Open Player", nil, playing: playing, continuous: false)
+            check("Open Player", "app", playing: playing, settled: true)
+            check("Open Player", "app", offset: 0.05, playing: playing, settled: true, reprime: true)
+            check("we open player", nil, offset: 0.05, playing: playing, settled: true, reprime: true)
+        }
+        _ = await model.commandFixtureTeardown()
+    }
+
     // Real timing, app and Voice owners. Nothing here opens or moves a window,
     // touches playback or sends a shortcut to a call.
     func testNamedSnapsAndSensitiveCommandsOnRealFrames() async throws {
